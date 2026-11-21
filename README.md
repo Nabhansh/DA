@@ -14,7 +14,7 @@ No API key. No cloud. 100% offline.
 
 ```bash
 # 1. Clone
-git clone https://github.com/cristianodossantosronaldo56-cmd/aa.git && cd video-search-studio
+git clone C:\Users\nabha\OneDrive\Documents\c\video-search-studio && cd video-search-studio
 
 # 2. Install (Linux/macOS)
 bash install.sh
