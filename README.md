@@ -14,7 +14,7 @@ No API key. No cloud. 100% offline.
 
 ```bash
 # 1. Clone
-git clone <repo> && cd video-search-studio
+git clone https://github.com/cristianodossantosronaldo56-cmd/aa.git && cd video-search-studio
 
 # 2. Install (Linux/macOS)
 bash install.sh
@@ -27,14 +27,3 @@ uvicorn backend.main:app --reload --port 8000
 cd frontend && npm run dev
 
 # 5. Open http://localhost:5173
-
-
-cd "C:\Users\nabha\OneDrive\Documents\c\video-search-studio"
-
-git init
-git branch -M main
-git remote add origin https://github.com/cristianodossantosronaldo56-cmd/aa.git
-
-git add .
-git commit -m "Production frontend release"
-git push -u origin main
