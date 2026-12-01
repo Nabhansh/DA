@@ -33,13 +33,17 @@ function formatTime(value = 0): string {
 }
 
 export default function VideoCard({ video, onOpen, onDelete }: VideoCardProps) {
+  const thumbnailLabel = [
+    video.status.replace(/_/g, ' '),
+    video.duration_seconds ? formatTime(video.duration_seconds) : undefined,
+    `Open ${video.title}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <article className='video-card'>
-      <button
-        className='video-thumbnail'
-        onClick={() => onOpen(video)}
-        aria-label={`Open ${video.title}`}
-      >
+      <button className='video-thumbnail' onClick={() => onOpen(video)} aria-label={thumbnailLabel}>
         {video.thumbnail_url ? (
           <img src={video.thumbnail_url} alt='' loading='lazy' />
         ) : (

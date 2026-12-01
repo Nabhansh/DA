@@ -80,11 +80,11 @@ const mockSettings = {
 
 export const handlers = [
   // Videos
-  http.get('/api/videos/', () => {
+  http.get('*/api/videos/', () => {
     return HttpResponse.json(mockVideos);
   }),
 
-  http.get('/api/videos/:id', ({ params }) => {
+  http.get('*/api/videos/:id', ({ params }) => {
     const video = mockVideos.find((v) => v.id === params.id);
     if (!video) {
       return HttpResponse.json({ detail: 'Video not found' }, { status: 404 });
@@ -92,7 +92,7 @@ export const handlers = [
     return HttpResponse.json(video);
   }),
 
-  http.get('/api/videos/:id/segments', ({ params }) => {
+  http.get('*/api/videos/:id/segments', ({ params }) => {
     const video = mockVideos.find((v) => v.id === params.id);
     if (!video) {
       return HttpResponse.json({ detail: 'Video not found' }, { status: 404 });
@@ -100,7 +100,7 @@ export const handlers = [
     return HttpResponse.json(mockSegments);
   }),
 
-  http.patch('/api/videos/segments/:id', async ({ params, request }) => {
+  http.patch('*/api/videos/segments/:id', async ({ params, request }) => {
     const body = (await request.json()) as { text: string };
     const segment = mockSegments.find((s) => s.id === params.id);
     if (!segment) {
@@ -109,7 +109,7 @@ export const handlers = [
     return HttpResponse.json({ id: params.id, text: body.text });
   }),
 
-  http.delete('/api/videos/:id', ({ params }) => {
+  http.delete('*/api/videos/:id', ({ params }) => {
     const video = mockVideos.find((v) => v.id === params.id);
     if (!video) {
       return HttpResponse.json({ detail: 'Video not found' }, { status: 404 });
@@ -118,7 +118,7 @@ export const handlers = [
   }),
 
   // Transcription
-  http.post('/api/transcription/start', async ({ request }) => {
+  http.post('*/api/transcription/start', async ({ request }) => {
     const body = (await request.json()) as { url: string };
     if (!body.url || (!body.url.includes('youtube.com') && !body.url.includes('youtu.be'))) {
       return HttpResponse.json({ detail: 'Invalid YouTube URL' }, { status: 400 });
@@ -130,7 +130,7 @@ export const handlers = [
     });
   }),
 
-  http.get('/api/transcription/job/:id', ({ params }) => {
+  http.get('*/api/transcription/job/:id', ({ params }) => {
     return HttpResponse.json({
       id: params.id,
       video_id: 'video-1',
@@ -144,16 +144,16 @@ export const handlers = [
     });
   }),
 
-  http.post('/api/transcription/job/:id/cancel', () => {
+  http.post('*/api/transcription/job/:id/cancel', () => {
     return HttpResponse.json({ cancelled: true });
   }),
 
-  http.post('/api/transcription/job/:id/retry', () => {
+  http.post('*/api/transcription/job/:id/retry', () => {
     return HttpResponse.json({ retrying: true });
   }),
 
   // Search
-  http.get('/api/search/', ({ request }) => {
+  http.get('*/api/search/', ({ request }) => {
     const url = new URL(request.url);
     const q = url.searchParams.get('q');
     if (!q || q.length < 2) {
@@ -167,29 +167,29 @@ export const handlers = [
   }),
 
   // Export
-  http.get('/api/export/:id/txt', () => {
+  http.get('*/api/export/:id/txt', () => {
     return HttpResponse.text(
       '# Test Video 1\n# Channel: Test Channel\n\n[00:00:00 --> 00:00:10]\nHello world\n\n'
     );
   }),
 
-  http.get('/api/export/:id/csv', () => {
+  http.get('*/api/export/:id/csv', () => {
     return HttpResponse.text(
       'index,start,end,start_seconds,end_seconds,text\n0,00:00:00,00:00:10,0,10,Hello world\n'
     );
   }),
 
   // Settings
-  http.get('/api/settings/', () => {
+  http.get('*/api/settings/', () => {
     return HttpResponse.json(mockSettings);
   }),
 
-  http.put('/api/settings/', async ({ request }) => {
+  http.put('*/api/settings/', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json({ ...mockSettings, ...body });
   }),
 
-  http.get('/api/settings/database/stats', () => {
+  http.get('*/api/settings/database/stats', () => {
     return HttpResponse.json({
       page_count: 100,
       page_size: 4096,
@@ -204,19 +204,23 @@ export const handlers = [
     });
   }),
 
-  http.get('/api/settings/database/integrity', () => {
+  http.get('*/api/settings/database/integrity', () => {
     return HttpResponse.json({ healthy: true, issues: [] });
   }),
 
-  http.post('/api/settings/database/vacuum', () => {
+  http.post('*/api/settings/database/vacuum', () => {
     return HttpResponse.json({ status: 'ok', message: 'Database vacuum completed' });
   }),
 
-  http.get('/api/health', () => {
+  http.post('*/api/settings/database/restore', () => {
+    return HttpResponse.json({ status: 'ok', message: 'Database restored successfully.' });
+  }),
+
+  http.get('*/api/health', () => {
     return HttpResponse.json({ status: 'ok' });
   }),
 
-  http.get('/api/health/detailed', () => {
+  http.get('*/api/health/detailed', () => {
     return HttpResponse.json({
       status: 'healthy',
       checks: {

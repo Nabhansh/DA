@@ -50,7 +50,7 @@ export function TranscriptEditor() {
           <ArrowLeft size={15} /> Back to library
         </button>
         <div className='toolbar-actions'>
-          <div className='autosave-status'>
+          <div className='autosave-status' role='status' aria-live='polite'>
             {autosaveStatus === 'saving' && (
               <span className='status-saving'>
                 <span className='spinner' /> Saving…

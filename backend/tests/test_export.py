@@ -1,11 +1,17 @@
 import uuid
 
+import httpx
+import pytest
 from database import SessionLocal
-from fastapi.testclient import TestClient
 from main import app
 from models import TranscriptSegment, Video
 
-client = TestClient(app)
+
+@pytest.fixture
+async def client():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
+        yield test_client
 
 
 def create_test_video(db):
@@ -34,19 +40,19 @@ def create_test_video(db):
     return vid.id
 
 
-def test_export_txt():
+async def test_export_txt(client):
     with SessionLocal() as db:
         vid_id = create_test_video(db)
-    response = client.get(f"/api/export/{vid_id}/txt")
+    response = await client.get(f"/api/export/{vid_id}/txt")
     assert response.status_code == 200
     assert "Segment 0" in response.text
     assert "00:00:00" in response.text
 
 
-def test_export_csv():
+async def test_export_csv(client):
     with SessionLocal() as db:
         vid_id = create_test_video(db)
-    response = client.get(f"/api/export/{vid_id}/csv")
+    response = await client.get(f"/api/export/{vid_id}/csv")
     assert response.status_code == 200
     lines = response.text.strip().split("\n")
     assert lines[0].lstrip("\ufeff").startswith("index,start")

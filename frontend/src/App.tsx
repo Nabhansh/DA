@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AppProvider, useUIState, useAppContext } from './hooks';
 import { Dashboard } from './features/dashboard';
+import { loadVideos } from './features/dashboard/useDashboard';
 import { NewTranscription } from './features/new-transcription';
 import { Library } from './features/library';
 import { SearchFeature } from './features/search';
@@ -138,9 +139,8 @@ function AppInner() {
               className='icon-button'
               title='Refresh library'
               aria-label='Refresh library'
-              onClick={async () => {
-                const { loadVideos } = await import('./features/dashboard/useDashboard');
-                await loadVideos(dispatch, showToast);
+              onClick={() => {
+                void loadVideos(dispatch, showToast);
               }}
             >
               <RefreshCw size={16} />
@@ -149,7 +149,7 @@ function AppInner() {
               className='avatar-button'
               title='Local workspace'
               type='button'
-              aria-label='Local workspace'
+              aria-label='VS, local workspace'
             >
               VS
             </button>

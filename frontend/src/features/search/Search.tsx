@@ -27,7 +27,7 @@ export function SearchFeature() {
   const [showHistory, setShowHistory] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const hasAddedHistory = useRef(false);
+  const lastHistoryQuery = useRef<string | null>(null);
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter' && query.trim().length >= 2) {
@@ -57,11 +57,17 @@ export function SearchFeature() {
 
   // Add to history when search completes with results
   useEffect(() => {
-    if (!loading && query.trim().length >= 2 && results.length > 0 && !hasAddedHistory.current) {
+    const normalizedQuery = query.trim();
+    if (
+      !loading &&
+      normalizedQuery.length >= 2 &&
+      results.length > 0 &&
+      lastHistoryQuery.current !== normalizedQuery
+    ) {
       addToHistory({ query, timestamp: Date.now(), resultCount: results.length });
-      hasAddedHistory.current = true;
-    } else if (query.trim().length < 2) {
-      hasAddedHistory.current = false;
+      lastHistoryQuery.current = normalizedQuery;
+    } else if (normalizedQuery.length < 2) {
+      lastHistoryQuery.current = null;
     }
   }, [loading, query, results.length, addToHistory]);
 
@@ -176,7 +182,7 @@ export function SearchFeature() {
         </div>
       )}
 
-      <div className='search-summary'>
+      <div className='search-summary' role='status' aria-live='polite'>
         {query.trim().length >= 2 ? (
           loading ? (
             'Searching your transcripts…'
@@ -192,7 +198,7 @@ export function SearchFeature() {
       </div>
 
       {error && (
-        <div className='notice notice-error'>
+        <div className='notice notice-error' role='alert'>
           <span>{error}</span>
           <button className='button button-subtle' onClick={() => searchNow()} type='button'>
             Retry

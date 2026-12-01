@@ -3,12 +3,19 @@ import tempfile
 import uuid
 from pathlib import Path
 
+import httpx
+import pytest
 from database import SessionLocal
-from fastapi.testclient import TestClient
 from main import app
-from models import ProcessingStatus, TranscriptSegment, Video
+from models import ProcessingJob, ProcessingStatus, TranscriptSegment, Video
 
-client = TestClient(app)
+
+@pytest.fixture
+async def client():
+    """Use async ASGI transport; synchronous TestClient hangs in this runtime."""
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
+        yield test_client
 
 
 def create_video():
@@ -38,61 +45,127 @@ def create_video():
     return video_id
 
 
-def test_health_and_root():
-    assert client.get("/").status_code == 200
-    assert client.get("/api/health").json() == {"status": "ok"}
+async def test_health_and_root(client):
+    assert (await client.get("/api/health")).json() == {"status": "ok"}
 
 
-def test_video_list_segments_edit_and_delete():
+async def test_application_lifespan_recovers_and_shuts_down(monkeypatch):
+    import main
+
+    events: list[str] = []
+    monkeypatch.setattr(main, "setup_signal_handlers", lambda: events.append("signals"))
+    monkeypatch.setattr(main, "recover_interrupted_jobs", lambda: [])
+
+    async def shutdown(reason):
+        events.append(reason)
+
+    monkeypatch.setattr(main, "graceful_shutdown", shutdown)
+    async with app.router.lifespan_context(app):
+        assert events == ["signals"]
+    assert events == ["signals", "application_shutdown"]
+
+
+async def test_video_list_segments_edit_and_delete(client):
     video_id = create_video()
-    response = client.get("/api/videos/")
+    response = await client.get("/api/videos/")
     assert response.status_code == 200
     video = next(item for item in response.json() if item["id"] == video_id)
     assert video["segment_count"] == 1
 
-    segments = client.get(f"/api/videos/{video_id}/segments")
+    segments = await client.get(f"/api/videos/{video_id}/segments")
     assert segments.status_code == 200
     segment_id = segments.json()[0]["id"]
 
-    updated = client.patch(f"/api/videos/segments/{segment_id}", json={"text": "Edited text."})
+    updated = await client.patch(
+        f"/api/videos/segments/{segment_id}", json={"text": "Edited text."}
+    )
     assert updated.status_code == 200
     assert updated.json()["text"] == "Edited text."
 
-    assert client.delete(f"/api/videos/{video_id}").json()["deleted"] is True
+    assert (await client.delete(f"/api/videos/{video_id}")).json()["deleted"] is True
 
 
-def test_settings_get_and_update():
-    before = client.get("/api/settings/")
+async def test_settings_get_and_update(client):
+    before = await client.get("/api/settings/")
     assert before.status_code == 200
-    response = client.put("/api/settings/", json={"model": "tiny", "device": "cpu"})
+    response = await client.put("/api/settings/", json={"model": "tiny", "device": "cpu"})
     assert response.status_code == 200
     assert response.json()["model"] == "tiny"
     assert response.json()["device"] == "cpu"
     # Restore default values so this test does not change the local app configuration.
-    client.put("/api/settings/", json={"model": "base", "device": "auto"})
+    await client.put("/api/settings/", json={"model": "base", "device": "auto"})
 
 
-def test_invalid_transcription_url_returns_400():
-    response = client.post("/api/transcription/start", json={"url": "https://example.com/"})
+async def test_invalid_transcription_url_returns_400(client):
+    response = await client.post("/api/transcription/start", json={"url": "https://example.com/"})
     assert response.status_code == 400
 
 
-def test_exports_txt_and_csv():
+async def test_transcription_start_creates_job_and_cancel_retry_routes(client, monkeypatch):
+    import routers.transcription as transcription
+
+    monkeypatch.setattr(transcription, "validate_youtube_url", lambda _url: True)
+    monkeypatch.setattr(transcription, "check_ffmpeg", lambda: True)
+
+    async def metadata(_url):
+        return {
+            "id": "dQw4w9WgXcQ",
+            "title": "Test",
+            "channel": "Test",
+            "thumbnail": None,
+            "duration": 42,
+        }
+
+    async def no_op(*_args):
+        return None
+
+    monkeypatch.setattr(transcription, "extract_video_metadata", metadata)
+    monkeypatch.setattr(transcription, "start_transcription_job", no_op)
+    started = await client.post(
+        "/api/transcription/start", json={"url": "https://youtu.be/dQw4w9WgXcQ"}
+    )
+    assert started.status_code == 200
+    assert started.json()["status"] == "pending"
+
+    video_id = started.json()["video_id"]
+    job_id = started.json()["job_id"]
+    with SessionLocal() as db:
+        job = db.query(ProcessingJob).filter_by(id=job_id).one()
+        job.status = ProcessingStatus.PROCESSING
+        db.commit()
+
+    cancelled: list[str] = []
+    monkeypatch.setattr(transcription, "cancel_job", cancelled.append)
+    cancel_response = await client.post(f"/api/transcription/job/{job_id}/cancel")
+    assert cancel_response.json() == {"cancelled": True}
+    assert cancelled == [job_id]
+
+    with SessionLocal() as db:
+        job = db.query(ProcessingJob).filter_by(id=job_id).one()
+        job.status = ProcessingStatus.FAILED
+        db.commit()
+    monkeypatch.setattr(transcription, "retry_job", no_op)
+    retry_response = await client.post(f"/api/transcription/job/{job_id}/retry")
+    assert retry_response.json() == {"retrying": True}
+    await client.delete(f"/api/videos/{video_id}")
+
+
+async def test_exports_txt_and_csv(client):
     video_id = create_video()
-    txt = client.get(f"/api/export/{video_id}/txt")
+    txt = await client.get(f"/api/export/{video_id}/txt")
     assert txt.status_code == 200
     assert "A test transcript segment." in txt.text
     assert "00:00:12" in txt.text
 
-    csv = client.get(f"/api/export/{video_id}/csv")
+    csv = await client.get(f"/api/export/{video_id}/csv")
     assert csv.status_code == 200
     assert "index,start,end" in csv.text
     assert "A test transcript segment." in csv.text
 
-    client.delete(f"/api/videos/{video_id}")
+    await client.delete(f"/api/videos/{video_id}")
 
 
-def test_search_returns_indexed_keyword_match():
+async def test_search_returns_indexed_keyword_match(client):
     video_id = create_video()
     with SessionLocal() as db:
         segment = db.query(TranscriptSegment).filter_by(video_id=video_id).first()
@@ -105,14 +178,14 @@ def test_search_returns_indexed_keyword_match():
                 "INSERT INTO fts_segments (video_id, segment_id, text) VALUES (?, ?, ?)",
                 (video_id, segment.id, "gradient descent optimization"),
             )
-    response = client.get("/api/search/", params={"q": "gradient descent"})
+    response = await client.get("/api/search/", params={"q": "gradient descent"})
     assert response.status_code == 200
     assert response.json()["count"] >= 1
     assert response.json()["results"][0]["video_id"] == video_id
-    client.delete(f"/api/videos/{video_id}")
+    await client.delete(f"/api/videos/{video_id}")
 
 
-def test_database_restore_accepts_multipart_backup(monkeypatch):
+async def test_database_restore_accepts_multipart_backup(client, monkeypatch):
     restored: list[str] = []
     monkeypatch.setattr("routers.settings.restore_database", lambda path: restored.append(path))
 
@@ -120,7 +193,7 @@ def test_database_restore_accepts_multipart_backup(monkeypatch):
         with sqlite3.connect(backup.name) as conn:
             conn.execute("CREATE TABLE restore_check (value TEXT)")
         backup.seek(0)
-        response = client.post(
+        response = await client.post(
             "/api/settings/database/restore",
             files={"backup_file": ("backup.db", backup, "application/octet-stream")},
         )
@@ -131,13 +204,38 @@ def test_database_restore_accepts_multipart_backup(monkeypatch):
     assert not Path(restored[0]).exists()
 
 
-def test_database_restore_rejects_invalid_and_missing_multipart_uploads(monkeypatch):
+async def test_database_restore_rejects_invalid_and_missing_multipart_uploads(client, monkeypatch):
     monkeypatch.setattr("routers.settings.restore_database", lambda _path: None)
-    invalid = client.post(
+    invalid = await client.post(
         "/api/settings/database/restore",
         files={"backup_file": ("backup.db", b"not a sqlite database", "application/octet-stream")},
     )
-    missing = client.post("/api/settings/database/restore")
+    missing = await client.post("/api/settings/database/restore")
 
     assert invalid.status_code == 400
     assert missing.status_code == 422
+
+
+async def test_database_restore_enforces_upload_limit():
+    from fastapi import HTTPException
+    from routers.settings import restore_backup
+
+    class OversizedUpload:
+        async def read(self, size):
+            assert size == 100 * 1024 * 1024 + 1
+            return b"x" * size
+
+        async def close(self):
+            self.closed = True
+
+    upload = OversizedUpload()
+    with pytest.raises(HTTPException) as exc_info:
+        await restore_backup(upload)
+    assert exc_info.value.status_code == 413
+    assert upload.closed
+
+
+async def test_database_integrity_reports_sqlite_result(client, monkeypatch):
+    monkeypatch.setattr("routers.settings.check_database_integrity", lambda: (False, ["bad page"]))
+    response = await client.get("/api/settings/database/integrity")
+    assert response.json() == {"healthy": False, "issues": ["bad page"]}

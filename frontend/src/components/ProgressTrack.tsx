@@ -11,6 +11,7 @@ export default function ProgressTrack({ progress, label, meta }: ProgressTrackPr
     <div
       className='progress-track'
       role='progressbar'
+      aria-label={label ?? 'Transcription progress'}
       aria-valuenow={percentage}
       aria-valuemin={0}
       aria-valuemax={100}

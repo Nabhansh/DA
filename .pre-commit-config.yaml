@@ -59,15 +59,15 @@ repos:
         name: Frontend ESLint
         entry: npm --prefix frontend run lint
         language: system
-        types: [javascript, tsx]
+        files: ^frontend/.*\.(ts|tsx|js|jsx|mjs|cjs)$
         pass_filenames: false
         require_serial: true
 
       - id: frontend-format
         name: Frontend Prettier
-        entry: npm --prefix frontend run format
+        entry: npm --prefix frontend run format:check
         language: system
-        types: [javascript, tsx, json, css]
+        files: ^frontend/.*\.(ts|tsx|js|jsx|mjs|cjs|css|json|md)$
         pass_filenames: false
         require_serial: true
 
@@ -75,12 +75,12 @@ repos:
         name: Frontend TypeScript Check
         entry: npm --prefix frontend run typecheck
         language: system
-        types: [tsx]
+        files: ^frontend/.*\.(ts|tsx)$
         pass_filenames: false
         require_serial: true
 
 # Configuration
-default_stages: [commit]
+default_stages: [pre-commit]
 fail_fast: false
 
 # Only run on changed files for speed

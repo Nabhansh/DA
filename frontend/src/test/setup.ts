@@ -1,5 +1,6 @@
-import '@testing-library/jest-dom';
-import { vi, beforeAll, afterAll } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { server } from './server';
 
 // Mock window.matchMedia for theme detection
 Object.defineProperty(window, 'matchMedia', {
@@ -37,6 +38,7 @@ Object.defineProperty(window, 'sessionStorage', { value: sessionStorageMock });
 // Suppress console.error in tests unless explicitly testing error handling
 const originalError = console.error;
 beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' });
   console.error = (...args) => {
     if (
       args[0]?.includes?.('Warning: ReactDOM.render is no longer supported') ||
@@ -49,4 +51,6 @@ beforeAll(() => {
 });
 afterAll(() => {
   console.error = originalError;
+  server.close();
 });
+afterEach(() => server.resetHandlers());

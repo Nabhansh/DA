@@ -1,5 +1,17 @@
 # Video Search Studio - Performance Report
 
+## Final release measurement — 2026-12-02
+
+| Measurement | Status | Result |
+|---|---|---|
+| Production frontend build | PASSED | Vite build completed; JavaScript 264.08 kB (84.30 kB gzip), CSS 34.41 kB (8.45 kB gzip) |
+| Transcription throughput | NOT VERIFIED | No representative model/video benchmark run |
+| Search latency / P95 | NOT VERIFIED | No representative 10K-item dataset or timing run |
+| Browser TTI / Lighthouse | NOT VERIFIED | Browser page was not reachable through the shell sandbox |
+| Memory and resource usage | NOT VERIFIED | No profiling session recorded |
+
+Bundle sizes are build output measurements, not runtime performance claims. The benchmark tables below remain intentionally unpopulated until measurements can be collected on documented reference hardware.
+
 ## Overview
 Performance benchmarks for Video Search Studio. All benchmarks must be run on specified hardware with reproducible procedures.
 

@@ -46,4 +46,72 @@ describe('ConfirmDialog', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab' });
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
+
+  it('allows normal forward Tab navigation from the first control', () => {
+    render(
+      <ConfirmDialog
+        dialog={{
+          title: 'Confirm',
+          message: 'Continue?',
+          isOpen: true,
+          onConfirm: vi.fn(),
+          onCancel: vi.fn(),
+        }}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    const tabEvent = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      bubbles: true,
+      cancelable: true,
+    });
+
+    dialog.dispatchEvent(tabEvent);
+
+    expect(tabEvent.defaultPrevented).toBe(false);
+  });
+
+  it('returns focus to the last control when Shift+Tab starts outside the dialog', () => {
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    render(
+      <ConfirmDialog
+        dialog={{
+          title: 'Confirm',
+          message: 'Continue?',
+          isOpen: true,
+          onConfirm: vi.fn(),
+          onCancel: vi.fn(),
+        }}
+      />
+    );
+    outside.focus();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true });
+
+    expect(screen.getByRole('button', { name: 'Confirm' })).toHaveFocus();
+    outside.remove();
+  });
+
+  it('cancels on backdrop clicks but not clicks inside the dialog', () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        dialog={{
+          title: 'Confirm',
+          message: 'Continue?',
+          isOpen: true,
+          onConfirm: vi.fn(),
+          onCancel,
+        }}
+      />
+    );
+    const dialog = screen.getByRole('dialog');
+    const backdrop = dialog.parentElement!;
+
+    fireEvent.mouseDown(dialog);
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.mouseDown(backdrop);
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
 });

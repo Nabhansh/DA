@@ -93,13 +93,13 @@
   --panel3: #e2e8f0;
   --border: #e2e8f0;
   --border-hover: #cbd5e1;
-  --muted: #64748b;
+  --muted: #5b6878;
   --muted2: #94a3b8;
   --text-primary: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
-  --purple: #6d66c1;
-  --purple-hover: #5b53b8;
+  --text-muted: #5b6878;
+  --purple: #5145a5;
+  --purple-hover: #43388f;
   --purple-bg: #ede9fe;
   --green: #0d9488;
   --green-hover: #0f766e;
@@ -110,14 +110,14 @@
   --red-bg: #fef2f2;
   --orange: #d97706;
   --orange-bg: #fffbeb;
-  --focus-ring: #6d66c1;
+  --focus-ring: #5145a5;
   --shadow-color: rgba(15, 23, 42, 0.1);
   --overlay-bg: #ffffffd9;
   --input-bg: #ffffff;
   --input-border: #e2e8f0;
-  --input-focus-border: #6d66c1;
+  --input-focus-border: #5145a5;
   --code-bg: #f1f5f9;
-  --code-text: #6d66c1;
+  --code-text: #5145a5;
   --scrollbar-thumb: #cbd5e1;
   --scrollbar-track: #f1f5f9;
 }
@@ -2199,6 +2199,9 @@ select:focus-visible,
 [data-theme="light"] .app-footer {
   color: #475569;
   border-color: #cbd5e1;
+}
+[data-theme="light"] .app-footer b {
+  color: #5145a5;
 }
 [data-theme="light"] .privacy-box {
   background: #ecfdf5;

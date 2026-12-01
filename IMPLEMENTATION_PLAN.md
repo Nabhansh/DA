@@ -369,3 +369,22 @@ Developer commands:
 - `cd backend && ../.venv/bin/python -m pytest -q`
 
 Playwright currently targets Chromium only and uses the installed system browser by default. Firefox/WebKit and browser download setup are not verified in this environment.
+
+## Final quality and release validation — 2026-12-02
+
+This final record supersedes the older Phase 2.7–2.8 acceptance statuses above.
+
+| Requirement | Status | Evidence / remaining work |
+|---|---|---|
+| Frontend unit tests and coverage | PASSED | 127 tests; 90.07% statements, 80.00% branches, 91.46% functions, 92.03% lines |
+| Backend regression tests | PASSED | 36 tests with isolated temporary SQLite storage |
+| Backend source coverage | FAILED | 53.25%, below the existing `pyproject.toml` 90% threshold; backend coverage work remains |
+| ESLint, Prettier, TypeScript, production build | PASSED | Final checks pass; build emits no mixed-import warning |
+| Ruff, MyPy, Bandit, npm audit | PASSED | Bandit has no medium/high findings at configured `-ll`; npm audit reports 0 vulnerabilities |
+| Generated-file and ignore cleanup | PASSED | Tracked coverage databases and generated `egg-info` removed; ignore rules updated |
+| Frontend pre-commit matching | PASSED | Hooks use frontend file matching and no deprecated `default_stages` value |
+| Playwright cross-browser workflows | NOT VERIFIED | 36 runs attempted; sandbox blocked local Vite origin; WebKit executable missing |
+| Accessibility / WCAG 2.2 AA | PARTIALLY VERIFIED | Source and limited contrast/keyboard checks; axe, screen-reader use, and exhaustive rendered-page audit unavailable |
+| Performance benchmarks | NOT VERIFIED | Production bundle measured; runtime and Lighthouse benchmarks not run |
+
+No coverage thresholds were reduced. The backend coverage gate remains a release blocker, so no release commit is being created. Refer to [TEST_REPORT.md](./TEST_REPORT.md), [SECURITY_AUDIT.md](./SECURITY_AUDIT.md), and [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md) for the full scorecard and limitations.

@@ -1,6 +1,7 @@
 # Phase 2: Frontend Architecture & UX Engineering - Implementation Plan
 
 ## Overview
+
 This document tracks the implementation of Phase 2, building upon the existing 10 extracted leaf components and 61 passing tests.
 
 ---
@@ -8,6 +9,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.1: Global State Management
 
 ### Tasks
+
 - [ ] Create `AppContext` with `useReducer`
 - [ ] Define strongly typed application state interfaces
 - [ ] Create centralized action types and reducers
@@ -16,6 +18,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - [ ] Ensure no unnecessary re-renders
 
 ### Files to Create
+
 - `src/context/AppContext.tsx`
 - `src/context/types.ts`
 - `src/reducers/appReducer.ts`
@@ -26,6 +29,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.2: Custom Hooks
 
 ### Tasks
+
 - [ ] `useToast` - Toast notification system
 - [ ] `useConfirm` - Confirmation dialogs
 - [ ] `useAutosave` - Debounced autosave with retry
@@ -34,6 +38,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - [ ] `useSearch` - Search with debouncing, race condition protection
 
 ### Requirements for Each Hook
+
 - Proper cleanup of event listeners
 - Correct React effect dependencies
 - No stale closures
@@ -42,6 +47,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - Unit tests for all hooks
 
 ### Files to Create
+
 - `src/hooks/useToast.ts`
 - `src/hooks/useConfirm.ts`
 - `src/hooks/useAutosave.ts`
@@ -55,6 +61,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.3: App.tsx Refactoring
 
 ### Tasks
+
 - [ ] Extract page components into feature modules
 - [ ] Move domain logic into feature modules
 - [ ] Move reusable logic into hooks
@@ -65,6 +72,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - [ ] Do not create excessively small components without meaningful reason
 
 ### Feature Modules to Create
+
 - `src/features/dashboard/`
 - `src/features/new-transcription/`
 - `src/features/library/`
@@ -73,6 +81,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - `src/features/settings/`
 
 ### Files to Create
+
 - Feature components and hooks
 - Updated `App.tsx` using extracted components and contexts
 
@@ -81,6 +90,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.4: Transcript Editing
 
 ### Tasks
+
 - [ ] Debounced autosave
 - [ ] Save status indicators
 - [ ] Retry after save failure
@@ -95,6 +105,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.5: Search Improvements
 
 ### Tasks
+
 - [ ] Search race-condition protection (AbortController)
 - [ ] Debounced search
 - [ ] Search history persistence
@@ -109,6 +120,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.6: Design System
 
 ### Tasks
+
 - [ ] Dark mode
 - [ ] Light mode
 - [ ] Persistent theme preference
@@ -119,6 +131,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 - [ ] Confirmation dialogs for destructive operations
 
 ### Files to Create
+
 - `src/theme/ThemeContext.tsx`
 - `src/theme/theme.css` (CSS variables)
 - `src/components/Toast.tsx`
@@ -129,6 +142,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.7: Browser Testing (Playwright)
 
 ### Tasks
+
 - [ ] Install and configure Playwright
 - [ ] Write E2E tests for:
   1. Application startup
@@ -153,6 +167,7 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 ## Phase 2.8: Quality Gates
 
 ### Verification Commands
+
 - [ ] `npm run test:run` - All 61 existing tests pass + new tests
 - [ ] `npm run typecheck` - Clean
 - [ ] `npm run lint` - Clean
@@ -167,20 +182,21 @@ This document tracks the implementation of Phase 2, building upon the existing 1
 
 ## Progress Tracking
 
-| Phase | Status | Start Date | Completion Date |
-|-------|--------|------------|-----------------|
-| 2.1 Global State | Not Started | | |
-| 2.2 Custom Hooks | Not Started | | |
-| 2.3 App Refactoring | Not Started | | |
-| 2.4 Transcript Editing | Not Started | | |
-| 2.5 Search Improvements | Not Started | | |
-| 2.6 Design System | Not Started | | |
-| 2.7 Browser Testing | Not Started | | |
-| 2.8 Quality Gates | Not Started | | |
+| Phase                   | Status      | Start Date | Completion Date |
+| ----------------------- | ----------- | ---------- | --------------- |
+| 2.1 Global State        | Not Started |            |                 |
+| 2.2 Custom Hooks        | Not Started |            |                 |
+| 2.3 App Refactoring     | Not Started |            |                 |
+| 2.4 Transcript Editing  | Not Started |            |                 |
+| 2.5 Search Improvements | Not Started |            |                 |
+| 2.6 Design System       | Not Started |            |                 |
+| 2.7 Browser Testing     | Not Started |            |                 |
+| 2.8 Quality Gates       | Not Started |            |                 |
 
 ---
 
 ## Notes
+
 - Proceed incrementally
 - Preserve working functionality throughout
 - Run tests after each significant change
