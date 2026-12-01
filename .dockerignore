@@ -1,0 +1,62 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.coverage
+coverage.xml
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/node_modules/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Data (not in container)
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+
+# Test artifacts
+*.pytest_cache/
+htmlcov/
+
+# CI
+.github/
+
+# Documentation (not needed in container)
+*.md
+!README.md
+
+# Install scripts
+install.sh
+install.bat
+
+# Pre-commit
+.pre-commit-config.yaml
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore

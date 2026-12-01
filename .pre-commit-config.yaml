@@ -1,0 +1,105 @@
+# Pre-commit hooks for Video Search Studio
+# Install: pip install pre-commit && pre-commit install
+# Run: pre-commit run --all-files
+
+repos:
+  # Python formatting and linting
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.5.7
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  # Python type checking
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.11.2
+    hooks:
+      - id: mypy
+        additional_dependencies: [
+          "fastapi>=0.111.0",
+          "uvicorn[standard]>=0.29.0",
+          "sqlalchemy>=2.0.0",
+          "faster-whisper==1.2.1",
+          "ctranslate2>=4.0.0",
+          "yt-dlp>=2024.5.1",
+          "fastembed>=0.3.0",
+          "numpy>=1.26.0",
+          "httpx>=0.27.0",
+          "alembic>=1.13.0",
+          "pydantic>=2.0.0",
+          "pydantic-settings>=2.0.0",
+          "python-multipart>=0.0.6",
+          "python-dotenv>=1.0.0",
+          "structlog>=24.0.0",
+          "prometheus-client>=0.19.0",
+          "psutil>=5.9.0",
+          "tenacity>=8.2.0",
+        ]
+        args: [--strict, --show-error-codes]
+
+  # Security scanning
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.7.8
+    hooks:
+      - id: bandit
+        args: [-r, backend, -x, backend/tests,backend/migrations, -ll]
+        additional_dependencies: ["bandit[toml]"]
+
+  # Dependency vulnerability scanning
+  - repo: https://github.com/pypa/pip-audit
+    rev: 2.7.1
+    hooks:
+      - id: pip-audit
+        args: [--desc, --format=json, --output=pip-audit-report.json]
+        # Run less frequently - only on commit, not on every save
+        stages: [commit]
+
+  # General file checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: debug-logger
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=500]
+
+  # Frontend linting and formatting (requires Node.js)
+  - repo: local
+    hooks:
+      - id: frontend-lint
+        name: Frontend ESLint
+        entry: npm --prefix frontend run lint
+        language: system
+        types: [javascript, typescript, tsx]
+        pass_filenames: false
+        require_serial: true
+
+      - id: frontend-format
+        name: Frontend Prettier
+        entry: npm --prefix frontend run format
+        language: system
+        types: [javascript, typescript, tsx, json, css, md]
+        pass_filenames: false
+        require_serial: true
+
+      - id: frontend-typecheck
+        name: Frontend TypeScript Check
+        entry: npm --prefix frontend run typecheck
+        language: system
+        types: [typescript, tsx]
+        pass_filenames: false
+        require_serial: true
+
+# Configuration
+default_stages: [commit]
+fail_fast: false
+
+# Only run on changed files for speed
+# Use `pre-commit run --all-files` for full check
