@@ -1,15 +1,25 @@
 """YouTube URL validation, metadata extraction and audio download via yt-dlp."""
+
 import asyncio
-import logging
 import re
+import shutil
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
+from config import get_logger, settings
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be"}
+YOUTUBE_HOSTS = {
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtu.be",
+    "www.youtu.be",
+}
 
 
 def extract_youtube_id(url: str) -> str | None:
@@ -44,11 +54,31 @@ def validate_youtube_url(url: str) -> bool:
     return extract_youtube_id(url) is not None
 
 
-async def extract_video_metadata(url: str) -> dict:
+def check_disk_space(path: Path, min_gb: float | None = None) -> tuple[bool, float]:
+    """Check if there is sufficient disk space at the given path.
+
+    Args:
+        path: Path to check disk space for.
+        min_gb: Minimum required free space in GB. Uses settings.min_disk_space_gb if None.
+
+    Returns:
+        Tuple of (has_space, free_gb).
+    """
+    min_required = min_gb if min_gb is not None else settings.min_disk_space_gb
+    try:
+        usage = shutil.disk_usage(path)
+        free_gb = usage.free / (1024**3)
+        return free_gb >= min_required, free_gb
+    except OSError as exc:
+        log.warning("Could not check disk space", path=str(path), error=str(exc))
+        return True, 0.0  # Allow if check fails
+
+
+async def extract_video_metadata(url: str) -> dict[str, str | int | None]:
     if not validate_youtube_url(url):
         raise ValueError("Invalid YouTube URL")
 
-    def _extract() -> dict:
+    def _extract() -> dict[str, str | int | None]:
         options = {
             "quiet": True,
             "no_warnings": True,
@@ -70,21 +100,59 @@ async def extract_video_metadata(url: str) -> dict:
     return await asyncio.to_thread(_extract)
 
 
-async def download_audio(url: str, output_dir: Path, job_progress_callback=None) -> Path:
+async def download_audio(
+    url: str,
+    output_dir: Path,
+    job_progress_callback: Callable[[float], None] | None = None,
+    max_file_size_bytes: int | None = None,
+) -> Path:
+    """Download audio from YouTube with size and disk space validation.
+
+    Args:
+        url: YouTube video URL.
+        output_dir: Directory to save the audio file.
+        job_progress_callback: Optional callback for progress updates (0.0-1.0).
+        max_file_size_bytes: Maximum allowed file size.
+            Uses settings.max_audio_file_size_bytes if None.
+
+    Returns:
+        Path to the downloaded audio file.
+
+    Raises:
+        ValueError: If URL is invalid or file size limit would be exceeded.
+        RuntimeError: If download fails or disk space is insufficient.
+    """
     video_id = extract_youtube_id(url)
     if not video_id:
         raise ValueError("Invalid YouTube URL")
+
+    max_size = max_file_size_bytes or settings.max_audio_file_size_bytes
     output_dir = Path(output_dir).expanduser().resolve()
+
+    # Check disk space before download
+    has_space, free_gb = check_disk_space(output_dir)
+    if not has_space:
+        raise RuntimeError(
+            f"Insufficient disk space: {free_gb:.2f} GB free, "
+            f"minimum {settings.min_disk_space_gb} GB required"
+        )
+
     output_dir.mkdir(parents=True, exist_ok=True)
     output_template = str(output_dir / f"{video_id}.%(ext)s")
 
-    def progress_hook(data: dict) -> None:
+    def progress_hook(data: dict[str, str | int | float | None | bool]) -> None:
         if not job_progress_callback:
             return
         if data.get("status") == "downloading":
             total = data.get("total_bytes") or data.get("total_bytes_estimate")
             downloaded = data.get("downloaded_bytes", 0)
-            if total:
+            if total and isinstance(total, int | float) and isinstance(downloaded, int | float):
+                # Check if download would exceed max size
+                if total > max_size:
+                    raise RuntimeError(
+                        f"Download would exceed maximum file size "
+                        f"({max_size / (1024**3):.1f} GB limit)"
+                    )
                 job_progress_callback(min(0.28, max(0.0, downloaded / total * 0.28)))
         elif data.get("status") == "finished":
             job_progress_callback(0.30)
@@ -108,11 +176,28 @@ async def download_audio(url: str, output_dir: Path, job_progress_callback=None)
             ydl.download([url])
         expected = output_dir / f"{video_id}.mp3"
         if expected.exists():
+            # Verify file size after download
+            file_size = expected.stat().st_size
+            if file_size > max_size:
+                expected.unlink(missing_ok=True)
+                raise RuntimeError(
+                    f"Downloaded file exceeds maximum size "
+                    f"({file_size / (1024**3):.2f} GB > {max_size / (1024**3):.1f} GB)"
+                )
             return expected
         # yt-dlp may choose another extension when FFmpeg post-processing is unavailable.
         candidates = [p for p in output_dir.glob(f"{video_id}.*") if p.is_file()]
         if candidates:
-            return max(candidates, key=lambda p: p.stat().st_size)
+            largest = max(candidates, key=lambda p: p.stat().st_size)
+            file_size = largest.stat().st_size
+            if file_size > max_size:
+                for c in candidates:
+                    c.unlink(missing_ok=True)
+                raise RuntimeError(
+                    f"Downloaded file exceeds maximum size "
+                    f"({file_size / (1024**3):.2f} GB > {max_size / (1024**3):.1f} GB)"
+                )
+            return largest
         raise FileNotFoundError(f"Audio download produced no file for YouTube ID {video_id}")
 
     return await asyncio.to_thread(_download)

@@ -1,8 +1,24 @@
 import js from '@eslint/js'
 import globals from 'globals'
-import react from 'eslint-plugin-react'
-import reactHooks from 'eslint-plugin-react-hooks'
+import reactPlugin from 'eslint-plugin-react'
+import reactHooksPlugin from 'eslint-plugin-react-hooks'
 import typescriptEslint from 'typescript-eslint'
+
+const react = {
+  plugins: { react: reactPlugin },
+  rules: reactPlugin.configs.recommended.rules,
+  settings: { react: { version: '18.3' } },
+}
+
+const reactJsxRuntime = {
+  plugins: { react: reactPlugin },
+  rules: reactPlugin.configs['jsx-runtime'].rules,
+}
+
+const reactHooks = {
+  plugins: { 'react-hooks': reactHooksPlugin },
+  rules: reactHooksPlugin.configs.recommended.rules,
+}
 
 export default typescriptEslint.config(
   { ignores: ['dist/', 'node_modules/', '*.config.*'] },
@@ -11,9 +27,6 @@ export default typescriptEslint.config(
       js.configs.recommended,
       ...typescriptEslint.configs.recommended,
       ...typescriptEslint.configs.stylistic,
-      react.configs.recommended,
-      react.configs['jsx-runtime'],
-      reactHooks.configs.recommended,
     ],
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
@@ -31,11 +44,11 @@ export default typescriptEslint.config(
       },
     },
     plugins: {
-      react,
-      'react-hooks': reactHooks,
+      react: reactPlugin,
+      'react-hooks': reactHooksPlugin,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      ...reactHooksPlugin.configs.recommended.rules,
       'react/jsx-no-target-blank': 'off',
       'react/prop-types': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],

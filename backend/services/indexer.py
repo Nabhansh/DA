@@ -1,14 +1,14 @@
 """Persist FTS5 keyword indexes and optional FastEmbed semantic vectors."""
-import logging
+
 import sqlite3
 
 import numpy as np
-from sqlalchemy.orm import Session
-
+from config import get_logger
 from database import DB_PATH
 from models import TranscriptSegment
+from sqlalchemy.orm import Session
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 _embed_model = None
 
 
@@ -16,6 +16,7 @@ def get_embed_model():
     global _embed_model
     if _embed_model is None:
         from fastembed import TextEmbedding
+
         log.info("Loading multilingual-e5-small embedding model")
         _embed_model = TextEmbedding(model_name="intfloat/multilingual-e5-small")
     return _embed_model
@@ -35,7 +36,10 @@ def index_video_segments(video_id: str, db: Session, semantic_enabled: bool = Tr
             if segments:
                 conn.executemany(
                     "INSERT INTO fts_segments (video_id, segment_id, text) VALUES (?, ?, ?)",
-                    [(video_id, segment.id, segment.edited_text or segment.text) for segment in segments],
+                    [
+                        (video_id, segment.id, segment.edited_text or segment.text)
+                        for segment in segments
+                    ],
                 )
         except sqlite3.OperationalError:
             log.warning("FTS5 is unavailable; keyword search will use LIKE")
@@ -47,11 +51,15 @@ def index_video_segments(video_id: str, db: Session, semantic_enabled: bool = Tr
             texts = [f"passage: {segment.edited_text or segment.text}" for segment in segments]
             embeddings = list(model.embed(texts))
             with sqlite3.connect(DB_PATH) as conn:
+                sql = (
+                    "INSERT OR REPLACE INTO segment_embeddings "
+                    "(segment_id, video_id, embedding) VALUES (?, ?, ?)"
+                )
                 conn.executemany(
-                    "INSERT OR REPLACE INTO segment_embeddings (segment_id, video_id, embedding) VALUES (?, ?, ?)",
+                    sql,
                     [
                         (segment.id, video_id, np.asarray(embedding, dtype=np.float32).tobytes())
-                        for segment, embedding in zip(segments, embeddings)
+                        for segment, embedding in zip(segments, embeddings, strict=False)
                     ],
                 )
                 conn.commit()

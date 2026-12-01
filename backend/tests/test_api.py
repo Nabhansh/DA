@@ -1,9 +1,11 @@
+import sqlite3
+import tempfile
 import uuid
+from pathlib import Path
 
-from fastapi.testclient import TestClient
-
-from main import app
 from database import SessionLocal
+from fastapi.testclient import TestClient
+from main import app
 from models import ProcessingStatus, TranscriptSegment, Video
 
 client = TestClient(app)
@@ -94,8 +96,10 @@ def test_search_returns_indexed_keyword_match():
     video_id = create_video()
     with SessionLocal() as db:
         segment = db.query(TranscriptSegment).filter_by(video_id=video_id).first()
-        from database import DB_PATH
         import sqlite3
+
+        from database import DB_PATH
+
         with sqlite3.connect(DB_PATH) as conn:
             conn.execute(
                 "INSERT INTO fts_segments (video_id, segment_id, text) VALUES (?, ?, ?)",
@@ -106,3 +110,34 @@ def test_search_returns_indexed_keyword_match():
     assert response.json()["count"] >= 1
     assert response.json()["results"][0]["video_id"] == video_id
     client.delete(f"/api/videos/{video_id}")
+
+
+def test_database_restore_accepts_multipart_backup(monkeypatch):
+    restored: list[str] = []
+    monkeypatch.setattr("routers.settings.restore_database", lambda path: restored.append(path))
+
+    with tempfile.NamedTemporaryFile(suffix=".db") as backup:
+        with sqlite3.connect(backup.name) as conn:
+            conn.execute("CREATE TABLE restore_check (value TEXT)")
+        backup.seek(0)
+        response = client.post(
+            "/api/settings/database/restore",
+            files={"backup_file": ("backup.db", backup, "application/octet-stream")},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+    assert len(restored) == 1
+    assert not Path(restored[0]).exists()
+
+
+def test_database_restore_rejects_invalid_and_missing_multipart_uploads(monkeypatch):
+    monkeypatch.setattr("routers.settings.restore_database", lambda _path: None)
+    invalid = client.post(
+        "/api/settings/database/restore",
+        files={"backup_file": ("backup.db", b"not a sqlite database", "application/octet-stream")},
+    )
+    missing = client.post("/api/settings/database/restore")
+
+    assert invalid.status_code == 400
+    assert missing.status_code == 422

@@ -1,14 +1,14 @@
 """Video library and transcript editing endpoints."""
+
+import shutil
 import sqlite3
 from pathlib import Path
-import shutil
-
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 
 from database import DB_PATH, get_db
-from models import ProcessingJob, TranscriptSegment, Video
+from fastapi import APIRouter, Depends, HTTPException
+from models import TranscriptSegment, Video
 from schemas import SegmentUpdate
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 

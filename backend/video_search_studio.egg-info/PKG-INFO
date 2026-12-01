@@ -3,16 +3,15 @@ Name: video-search-studio
 Version: 3.0.0.dev0
 Summary: Local-first YouTube transcription and transcript search application
 Author: Video Search Studio Contributors
-License: MIT
+License-Expression: MIT
 Classifier: Development Status :: 4 - Beta
 Classifier: Intended Audience :: End Users/Desktop
-Classifier: License :: OSI Approved :: MIT License
 Classifier: Programming Language :: Python :: 3.11
 Classifier: Programming Language :: Python :: 3.12
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Topic :: Multimedia :: Video
 Classifier: Topic :: Text Processing :: Linguistic
-Requires-Python: <3.14,>=3.11
+Requires-Python: <3.16,>=3.11
 Description-Content-Type: text/markdown
 Requires-Dist: fastapi<1.0,>=0.111.0
 Requires-Dist: uvicorn[standard]<1.0,>=0.29.0

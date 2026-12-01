@@ -8,39 +8,39 @@ Transform Video Search Studio v2.0.0 into a release-grade 10/10 quality applicat
 ## Phase 0: Foundation & Documentation (Week 1)
 
 ### 0.1 Repository Setup & Documentation
-- [ ] Create comprehensive IMPLEMENTATION_PLAN.md (this file)
-- [ ] Create PROGRESS.md for tracking
-- [ ] Create TEST_REPORT.md template
-- [ ] Create SECURITY_AUDIT.md template
-- [ ] Create PERFORMANCE_REPORT.md template
-- [ ] Update CHANGELOG.md with versioning strategy
-- [ ] Add comprehensive README with architecture diagrams
+- [x] Create comprehensive IMPLEMENTATION_PLAN.md (this file)
+- [x] Create PROGRESS.md for tracking
+- [x] Create TEST_REPORT.md template
+- [x] Create SECURITY_AUDIT.md template
+- [x] Create PERFORMANCE_REPORT.md template
+- [x] Update CHANGELOG.md with versioning strategy
+- [x] Add comprehensive README with architecture diagrams
 
 ### 0.2 Development Environment
-- [ ] Add pre-commit hooks (ruff, mypy, eslint, prettier)
-- [ ] Configure pyproject.toml with reproducible dependencies
-- [ ] Add npm lockfile (package-lock.json already exists)
-- [ ] Set up GitHub Actions CI pipeline
-- [ ] Add dependabot for dependency updates
+- [x] Add pre-commit hooks (ruff, mypy, eslint, prettier)
+- [x] Configure pyproject.toml with reproducible dependencies
+- [x] Add npm lockfile (package-lock.json already exists)
+- [x] Set up GitHub Actions CI pipeline
+- [x] Add dependabot for dependency updates
 
 ---
 
 ## Phase 1: Backend Architecture & Reliability (Week 1-2)
 
 ### 1.1 Database Improvements
-- [ ] Implement Alembic for database migrations
-- [ ] Add migration history tracking
+- [x] Implement Alembic for database migrations
+- [x] Add migration history tracking
 - [ ] Add database connection pooling improvements
 - [ ] Implement proper transaction management with rollback
 - [ ] Add database integrity checks on startup
 - [ ] Implement database backup/restore utilities
-- [ ] Add SQLite WAL mode for better concurrency
+- [x] Add SQLite WAL mode for better concurrency
 
 ### 1.2 API Validation & Error Handling
-- [ ] Add comprehensive Pydantic validation for all endpoints
-- [ ] Implement structured error responses (RFC 7807)
-- [ ] Add request/response logging middleware
-- [ ] Implement rate limiting for API endpoints
+- [x] Add comprehensive Pydantic validation for all endpoints
+- [x] Implement structured error responses (RFC 7807)
+- [x] Add request/response logging middleware
+- [x] Implement rate limiting for API endpoints
 - [ ] Add OpenAPI/Swagger documentation with examples
 - [ ] Add API versioning strategy
 
@@ -61,7 +61,7 @@ Transform Video Search Studio v2.0.0 into a release-grade 10/10 quality applicat
 - [ ] Add resource quotas per job
 
 ### 1.5 Logging & Diagnostics
-- [ ] Implement structured JSON logging
+- [x] Implement structured JSON logging
 - [ ] Add correlation IDs for request tracing
 - [ ] Implement log rotation and retention
 - [ ] Add health check endpoints with dependency verification
@@ -320,9 +320,9 @@ Transform Video Search Studio v2.0.0 into a release-grade 10/10 quality applicat
 
 | Phase | Status | Start Date | Target Completion |
 |-------|--------|------------|-------------------|
-| 0: Foundation | 🔄 In Progress | 2026-12-01 | 2026-12-02 |
-| 1: Backend | ⏳ Pending | 2026-12-02 | 2026-12-08 |
-| 2: Frontend | ⏳ Pending | 2026-12-08 | 2026-12-15 |
+| 0: Foundation | ✅ Complete | 2026-12-01 | 2026-12-01 |
+| 1: Backend | 🔄 In Progress | 2026-12-01 | 2026-12-08 |
+| 2: Frontend | 🔄 In Progress — E2E/lint/typecheck/build pass; coverage gate incomplete | 2026-12-01 | 2026-12-15 |
 | 3: AI/Transcription | ⏳ Pending | 2026-12-15 | 2026-12-22 |
 | 4: Search | ⏳ Pending | 2026-12-22 | 2026-12-25 |
 | 5: Features | ⏳ Pending | 2026-12-25 | 2026-12-30 |
@@ -349,3 +349,23 @@ The project is complete when:
 10. ✅ Release artifacts contain only required files
 
 **No category will be marked 10/10 without sufficient verification. Unverified categories marked "NOT VERIFIED".**
+## Phase 2.7–2.8 QA completion record — 2026-12-01
+
+- [x] Install/configure `@playwright/test` for Chromium and add deterministic, network-mocked E2E flows with screenshots and traces on failures.
+- [x] Cover primary dashboard, mocked transcription/export, transcript editing/autosave/retry/conflict, search/history/pagination, theme, settings, empty/error recovery, undo/redo/shortcuts, and mobile navigation workflows (10 Chromium tests).
+- [x] Configure v8 coverage reporting and retain the existing 85% line/statement/function and 80% branch gates.
+- [ ] Reach frontend coverage thresholds. Measured: 23.19% lines/statements, 43.24% functions, 55.69% branches; gate currently fails. This is an explicit acceptance gap.
+- [x] Run frontend unit suite, ESLint, TypeScript, and production build.
+- [ ] Complete backend regression suite: blocked by hanging API/TestClient startup in `test_health_and_root`; NOT VERIFIED. Selected pure-unit regressions pass.
+
+Developer commands:
+
+- `npm --prefix frontend run test:run`
+- `npm --prefix frontend run test:coverage`
+- `npm --prefix frontend run lint`
+- `npm --prefix frontend run typecheck`
+- `npm --prefix frontend run build`
+- `npm run test:e2e`
+- `cd backend && ../.venv/bin/python -m pytest -q`
+
+Playwright currently targets Chromium only and uses the installed system browser by default. Firefox/WebKit and browser download setup are not verified in this environment.

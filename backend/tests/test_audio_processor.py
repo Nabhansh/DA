@@ -10,10 +10,10 @@ def test_chunk_count_and_global_offsets(tmp_path):
     def fake_run(command, **kwargs):
         calls.append(command)
         Path(command[-1]).write_bytes(b"fake audio chunk")
-        return None
 
-    with patch("services.audio_processor.get_audio_duration", return_value=1500.0), patch(
-        "services.audio_processor.subprocess.run", side_effect=fake_run
+    with (
+        patch("services.audio_processor.get_audio_duration", return_value=1500.0),
+        patch("services.audio_processor.subprocess.run", side_effect=fake_run),
     ):
         chunks = split_audio_into_chunks(tmp_path / "input.mp3", tmp_path / "chunks")
 

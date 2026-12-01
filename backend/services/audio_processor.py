@@ -1,12 +1,16 @@
 """FFmpeg helpers for probing and splitting long audio into timestamped chunks."""
+
 import json
-import logging
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import List, Tuple
 
-log = logging.getLogger(__name__)
+from config import get_logger
+
+log = get_logger(__name__)
 CHUNK_DURATION = 600
 
 
@@ -30,38 +34,124 @@ def get_audio_duration(path: Path) -> float:
     return duration
 
 
+@contextmanager
+def temporary_chunk_directory(base_dir: Path | None = None) -> Iterator[Path]:
+    """Create a temporary directory for audio chunks with guaranteed cleanup.
+
+    Args:
+        base_dir: Optional parent directory. If None, uses system temp directory.
+
+    Yields:
+        Path to the temporary directory.
+
+    The directory and all its contents are removed on exit, even if an exception occurs.
+    """
+    if base_dir is None:
+        base_dir = Path(tempfile.gettempdir())
+
+    temp_dir = Path(tempfile.mkdtemp(prefix="vss_chunks_", dir=base_dir))
+    try:
+        log.debug("Created temporary chunk directory", path=str(temp_dir))
+        yield temp_dir
+    finally:
+        try:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            log.debug("Cleaned up temporary chunk directory", path=str(temp_dir))
+        except OSError as exc:
+            log.warning(
+                "Could not remove temporary chunk directory",
+                path=str(temp_dir),
+                error=str(exc),
+            )
+
+
 def split_audio_into_chunks(
     audio_path: Path,
     output_dir: Path,
     chunk_duration: int = CHUNK_DURATION,
-) -> List[Tuple[Path, float]]:
-    """Return (chunk_path, global_start_offset_seconds) pairs."""
+) -> list[tuple[Path, float]]:
+    """Return (chunk_path, global_start_offset_seconds) pairs.
+
+    Args:
+        audio_path: Path to the source audio file.
+        output_dir: Directory where chunk files will be created.
+        chunk_duration: Duration of each chunk in seconds (minimum 30).
+
+    Returns:
+        List of (chunk_path, offset_seconds) tuples.
+    """
     if chunk_duration < 30:
         raise ValueError("chunk_duration must be at least 30 seconds")
     duration = get_audio_duration(Path(audio_path))
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    chunks: List[Tuple[Path, float]] = []
+    chunks: list[tuple[Path, float]] = []
 
     for index, start in enumerate(range(0, int(duration + 0.999), chunk_duration)):
         chunk_path = output_dir / f"chunk_{index:04d}.wav"
         command = [
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-ss", str(start), "-i", str(audio_path),
-            "-t", str(chunk_duration), "-vn", "-ar", "16000", "-ac", "1",
-            "-c:a", "pcm_s16le", str(chunk_path),
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-ss",
+            str(start),
+            "-i",
+            str(audio_path),
+            "-t",
+            str(chunk_duration),
+            "-vn",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            "-c:a",
+            "pcm_s16le",
+            str(chunk_path),
         ]
         subprocess.run(command, capture_output=True, text=True, check=True)
         if not chunk_path.exists() or chunk_path.stat().st_size == 0:
             raise RuntimeError(f"FFmpeg did not create audio chunk {chunk_path}")
         chunks.append((chunk_path, float(start)))
-        log.info("Created audio chunk %s at offset %.1fs", index, start)
+        log.info("Created audio chunk", index=index, offset_seconds=start)
     return chunks
 
 
-def cleanup_chunks(chunk_paths: List[Path]) -> None:
+def cleanup_chunks(chunk_paths: list[Path]) -> None:
+    """Clean up chunk files, logging any failures."""
     for path in chunk_paths:
         try:
             Path(path).unlink(missing_ok=True)
         except OSError:
-            log.warning("Could not remove temporary chunk %s", path, exc_info=True)
+            log.warning("Could not remove temporary chunk", path=str(path), exc_info=True)
+
+
+def estimate_audio_size(duration_seconds: float, bitrate_kbps: int = 192) -> int:
+    """Estimate the size of an audio file in bytes.
+
+    Args:
+        duration_seconds: Duration of the audio in seconds.
+        bitrate_kbps: Audio bitrate in kbps (default 192 for MP3).
+
+    Returns:
+        Estimated file size in bytes.
+    """
+    return int((bitrate_kbps * 1000 / 8) * duration_seconds)
+
+
+def estimate_chunk_disk_usage(
+    audio_path: Path,
+    chunk_duration: int = CHUNK_DURATION,
+    wav_bitrate_kbps: int = 256,  # 16kHz mono PCM = 256 kbps
+) -> int:
+    """Estimate disk space needed for chunking an audio file.
+
+    Returns:
+        Estimated bytes needed for all WAV chunks.
+    """
+    duration = get_audio_duration(audio_path)
+    num_chunks = int((duration + chunk_duration - 1) // chunk_duration)
+    # Each chunk is chunk_duration seconds of 16kHz mono PCM (256 kbps)
+    bytes_per_chunk = int((wav_bitrate_kbps * 1000 / 8) * chunk_duration)
+    return num_chunks * bytes_per_chunk

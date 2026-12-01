@@ -1,13 +1,13 @@
 """Transcript exports as plain text and CSV."""
+
 import csv
 import io
 
+from database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
-
-from database import get_db
 from models import TranscriptSegment, Video
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
@@ -42,9 +42,9 @@ def export_txt(video_id: str, db: Session = Depends(get_db)):
     ]
     for segment in segments:
         text = segment.edited_text or segment.text
-        lines.append(
-            f"[{format_timestamp(segment.start_seconds)} --> {format_timestamp(segment.end_seconds)}]\n{text}\n\n"
-        )
+        start = format_timestamp(segment.start_seconds)
+        end = format_timestamp(segment.end_seconds)
+        lines.append(f"[{start} --> {end}]\n{text}\n\n")
     payload = "".join(lines).encode("utf-8")
     return StreamingResponse(
         io.BytesIO(payload),
@@ -60,14 +60,16 @@ def export_csv(video_id: str, db: Session = Depends(get_db)):
     writer = csv.writer(output)
     writer.writerow(["index", "start", "end", "start_seconds", "end_seconds", "text"])
     for segment in segments:
-        writer.writerow([
-            segment.segment_index,
-            format_timestamp(segment.start_seconds),
-            format_timestamp(segment.end_seconds),
-            segment.start_seconds,
-            segment.end_seconds,
-            segment.edited_text or segment.text,
-        ])
+        writer.writerow(
+            [
+                segment.segment_index,
+                format_timestamp(segment.start_seconds),
+                format_timestamp(segment.end_seconds),
+                segment.start_seconds,
+                segment.end_seconds,
+                segment.edited_text or segment.text,
+            ]
+        )
     return StreamingResponse(
         io.BytesIO(output.getvalue().encode("utf-8-sig")),
         media_type="text/csv; charset=utf-8",

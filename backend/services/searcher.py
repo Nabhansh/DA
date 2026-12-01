@@ -1,16 +1,16 @@
 """Hybrid transcript search with FTS5/LIKE keyword fallback and semantic vectors."""
-import logging
+
 import sqlite3
-from typing import Optional
 
 import numpy as np
-from sqlalchemy.orm import Session
-
+from config import get_logger
 from database import DB_PATH
 from models import TranscriptSegment, Video
+from sqlalchemy.orm import Session
+
 from services.indexer import get_embed_model
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
@@ -20,7 +20,7 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.dot(a, b) / denominator)
 
 
-def _keyword_rows(query: str, video_id: Optional[str], limit: int) -> dict:
+def _keyword_rows(query: str, video_id: str | None, limit: int) -> dict:
     rows = {}
     with sqlite3.connect(DB_PATH) as conn:
         try:
@@ -47,8 +47,8 @@ def _keyword_rows(query: str, video_id: Optional[str], limit: int) -> dict:
     return rows
 
 
-def _semantic_scores(query: str, video_id: Optional[str]) -> dict:
-    scores = {}
+def _semantic_scores(query: str, video_id: str | None) -> dict[str, float]:
+    scores: dict[str, float] = {}
     with sqlite3.connect(DB_PATH) as conn:
         sql = "SELECT segment_id, embedding FROM segment_embeddings"
         params = []
@@ -73,12 +73,13 @@ def _semantic_scores(query: str, video_id: Optional[str]) -> dict:
 async def hybrid_search(
     query: str,
     db: Session,
-    video_id: Optional[str] = None,
-    language: Optional[str] = None,
+    video_id: str | None = None,
+    language: str | None = None,
     limit: int = 20,
+    offset: int = 0,
 ) -> list:
     query = query.strip()
-    keyword = _keyword_rows(query, video_id, limit)
+    keyword = _keyword_rows(query, video_id, limit + offset)
     semantic = _semantic_scores(query, video_id)
     ids = set(keyword) | set(semantic)
     if not ids:
@@ -102,18 +103,20 @@ async def hybrid_search(
         video = db.query(Video).filter_by(id=segment.video_id).first()
         if video is None or (language and video.language != language):
             continue
-        results.append({
-            "segment_id": segment.id,
-            "video_id": video.id,
-            "video_title": video.title,
-            "youtube_id": video.youtube_id,
-            "thumbnail": video.thumbnail_url,
-            "text": segment.edited_text or segment.text,
-            "start_seconds": segment.start_seconds,
-            "end_seconds": segment.end_seconds,
-            "score": round(float(score), 4),
-            "youtube_url": f"https://www.youtube.com/watch?v={video.youtube_id}&t={int(segment.start_seconds)}s",
-        })
-        if len(results) >= limit:
+        results.append(
+            {
+                "segment_id": segment.id,
+                "video_id": video.id,
+                "video_title": video.title,
+                "youtube_id": video.youtube_id,
+                "thumbnail": video.thumbnail_url,
+                "text": segment.edited_text or segment.text,
+                "start_seconds": segment.start_seconds,
+                "end_seconds": segment.end_seconds,
+                "score": round(float(score), 4),
+                "youtube_url": f"https://www.youtube.com/watch?v={video.youtube_id}&t={int(segment.start_seconds)}s",
+            }
+        )
+        if len(results) >= limit + offset:
             break
-    return results
+    return results[offset : offset + limit]

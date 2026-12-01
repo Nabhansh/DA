@@ -1,9 +1,9 @@
-import pytest
+import uuid
+
+from database import SessionLocal
 from fastapi.testclient import TestClient
 from main import app
-from database import SessionLocal
-from models import Video, TranscriptSegment
-import uuid
+from models import TranscriptSegment, Video
 
 client = TestClient(app)
 
