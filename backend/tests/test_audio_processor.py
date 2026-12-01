@@ -1,33 +1,34 @@
-import pytest
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-from services.audio_processor import (
-    split_audio_into_chunks,
-    get_audio_duration,
-    CHUNK_DURATION,
-)
+from unittest.mock import patch
+
+from services.audio_processor import CHUNK_DURATION, split_audio_into_chunks
 
 
-def test_chunk_count_math():
-    # 25 minutes => ceil(25*60/600) = 3 chunks
+def test_chunk_count_and_global_offsets(tmp_path):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        Path(command[-1]).write_bytes(b"fake audio chunk")
+
     with (
         patch("services.audio_processor.get_audio_duration", return_value=1500.0),
-        patch("services.audio_processor.subprocess.run"),
+        patch("services.audio_processor.subprocess.run", side_effect=fake_run),
     ):
-        fake_audio = Path("/tmp/test.wav")
-        chunks = (
-            split_audio_into_chunks.__wrapped__
-            if hasattr(split_audio_into_chunks, "__wrapped__")
-            else split_audio_into_chunks
-        )
-        # verify offset math: starts should be [0, 600, 1200]
-        starts = [0 + i * CHUNK_DURATION for i in range(3)]
-        assert starts == [0, 600, 1200]
+        chunks = split_audio_into_chunks(tmp_path / "input.mp3", tmp_path / "chunks")
+
+    assert len(chunks) == 3
+    assert [offset for _path, offset in chunks] == [0.0, 600.0, 1200.0]
+    assert all(path.exists() for path, _offset in chunks)
+    assert len(calls) == 3
+    assert CHUNK_DURATION == 600
 
 
-def test_timestamp_offset_correctness():
-    offsets = [0, 600, 1200]
-    # A segment starting at 45s inside chunk 1 (offset=600) should become 645s
-    local_start = 45.0
-    global_start = local_start + offsets[1]
-    assert global_start == 645.0
+def test_invalid_chunk_duration_rejected(tmp_path):
+    with patch("services.audio_processor.get_audio_duration", return_value=10.0):
+        try:
+            split_audio_into_chunks(tmp_path / "input.mp3", tmp_path / "chunks", chunk_duration=10)
+        except ValueError as exc:
+            assert "at least 30" in str(exc)
+        else:
+            raise AssertionError("Expected ValueError")

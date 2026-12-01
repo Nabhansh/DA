@@ -1,0 +1,87 @@
+# Pre-commit hooks for Video Search Studio
+# Install: pip install pre-commit && pre-commit install
+# Run: pre-commit run --all-files
+
+repos:
+  # Python formatting and linting
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.5.7
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  # Python type checking (run mypy directly instead)
+  - repo: local
+    hooks:
+      - id: mypy
+        name: MyPy Type Check
+        entry: mypy
+        language: system
+        types: [python]
+        args: [--config-file=pyproject.toml, --show-error-codes]
+        require_serial: true
+
+  # Security scanning
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.7.8
+    hooks:
+      - id: bandit
+        args: ["-ll"]
+        additional_dependencies: ["bandit[toml]"]
+
+  # Dependency vulnerability scanning (run manually or in CI)
+  # - repo: https://github.com/pypa/pip-audit
+  #   rev: v2.7.1
+  #   hooks:
+  #     - id: pip-audit
+  #       args: [--desc, --format=json, --output=pip-audit-report.json]
+  #       stages: [commit]
+
+  # General file checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=500]
+
+  # Frontend linting and formatting (requires Node.js)
+  - repo: local
+    hooks:
+      - id: frontend-lint
+        name: Frontend ESLint
+        entry: npm --prefix frontend run lint
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js|jsx|mjs|cjs)$
+        pass_filenames: false
+        require_serial: true
+
+      - id: frontend-format
+        name: Frontend Prettier
+        entry: npm --prefix frontend run format:check
+        language: system
+        files: ^frontend/.*\.(ts|tsx|js|jsx|mjs|cjs|css|json|md)$
+        pass_filenames: false
+        require_serial: true
+
+      - id: frontend-typecheck
+        name: Frontend TypeScript Check
+        entry: npm --prefix frontend run typecheck
+        language: system
+        files: ^frontend/.*\.(ts|tsx)$
+        pass_filenames: false
+        require_serial: true
+
+# Configuration
+default_stages: [pre-commit]
+fail_fast: false
+
+# Only run on changed files for speed
+# Use `pre-commit run --all-files` for full check

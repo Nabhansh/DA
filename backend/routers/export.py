@@ -1,79 +1,77 @@
+"""Transcript exports as plain text and CSV."""
+
+import csv
+import io
+
+from database import get_db
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from models import TranscriptSegment, Video
 from sqlalchemy.orm import Session
-from database import get_db
-from models import Video, TranscriptSegment
-import csv, io
 
 router = APIRouter()
 
 
 def format_timestamp(seconds: float) -> str:
-    h = int(seconds // 3600)
-    m = int((seconds % 3600) // 60)
-    s = int(seconds % 60)
-    return f"{h:02d}:{m:02d}:{s:02d}"
+    total = max(0, int(seconds))
+    hours, remainder = divmod(total, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 
-@router.get("/{video_id}/txt")
-def export_txt(video_id: str, db: Session = Depends(get_db)):
+def _load_video_segments(video_id: str, db: Session):
     video = db.query(Video).filter_by(id=video_id).first()
-    if not video:
-        raise HTTPException(404, "Video not found")
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found")
     segments = (
         db.query(TranscriptSegment)
         .filter_by(video_id=video_id)
         .order_by(TranscriptSegment.start_seconds)
         .all()
     )
+    return video, segments
+
+
+@router.get("/{video_id}/txt")
+def export_txt(video_id: str, db: Session = Depends(get_db)):
+    video, segments = _load_video_segments(video_id, db)
     lines = [
-        f"# {video.title}\n# Channel: {video.channel}\n# Language: {video.language}\n\n"
+        f"# {video.title}\n",
+        f"# Channel: {video.channel or 'Unknown'}\n",
+        f"# Language: {video.language or 'Auto-detected'}\n\n",
     ]
-    for seg in segments:
-        text = seg.edited_text or seg.text
-        lines.append(
-            f"[{format_timestamp(seg.start_seconds)} --> {format_timestamp(seg.end_seconds)}]\n{text}\n\n"
-        )
-    content = "".join(lines)
+    for segment in segments:
+        text = segment.edited_text or segment.text
+        start = format_timestamp(segment.start_seconds)
+        end = format_timestamp(segment.end_seconds)
+        lines.append(f"[{start} --> {end}]\n{text}\n\n")
+    payload = "".join(lines).encode("utf-8")
     return StreamingResponse(
-        io.StringIO(content),
-        media_type="text/plain",
-        headers={
-            "Content-Disposition": f'attachment; filename="{video.youtube_id}.txt"'
-        },
+        io.BytesIO(payload),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{video.youtube_id}.txt"'},
     )
 
 
 @router.get("/{video_id}/csv")
 def export_csv(video_id: str, db: Session = Depends(get_db)):
-    video = db.query(Video).filter_by(id=video_id).first()
-    if not video:
-        raise HTTPException(404, "Video not found")
-    segments = (
-        db.query(TranscriptSegment)
-        .filter_by(video_id=video_id)
-        .order_by(TranscriptSegment.start_seconds)
-        .all()
-    )
-    output = io.StringIO()
+    video, segments = _load_video_segments(video_id, db)
+    output = io.StringIO(newline="")
     writer = csv.writer(output)
     writer.writerow(["index", "start", "end", "start_seconds", "end_seconds", "text"])
-    for seg in segments:
+    for segment in segments:
         writer.writerow(
             [
-                seg.segment_index,
-                format_timestamp(seg.start_seconds),
-                format_timestamp(seg.end_seconds),
-                seg.start_seconds,
-                seg.end_seconds,
-                seg.edited_text or seg.text,
+                segment.segment_index,
+                format_timestamp(segment.start_seconds),
+                format_timestamp(segment.end_seconds),
+                segment.start_seconds,
+                segment.end_seconds,
+                segment.edited_text or segment.text,
             ]
         )
-    output.seek(0)
     return StreamingResponse(
-        output,
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": f'attachment; filename="{video.youtube_id}.csv"'
-        },
+        io.BytesIO(output.getvalue().encode("utf-8-sig")),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{video.youtube_id}.csv"'},
     )
