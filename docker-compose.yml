@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  video-search-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: video-search-studio
+    ports:
+      - "8001:8001"
+    volumes:
+      - vss-data:/app/data
+    environment:
+      - VSS_DATA_DIR=/app/data
+      - DOWNLOAD_DIR=/app/data/downloads
+      - WHISPER_MODEL=base
+      - WHISPER_DEVICE=auto
+      - SEMANTIC_SEARCH_ENABLED=true
+      - MAX_VIDEO_DURATION_SECONDS=0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  vss-data:
+    driver: local

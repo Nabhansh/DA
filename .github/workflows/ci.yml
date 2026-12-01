@@ -1,0 +1,360 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+    branches: [main, develop]
+
+env:
+  PYTHON_VERSION: '3.12'
+  NODE_VERSION: '20'
+
+jobs:
+  # Backend linting, type checking, and tests
+  backend:
+    name: Backend (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,test]"
+
+      - name: Run Ruff (lint + format check)
+        run: ruff check . && ruff format --check .
+
+      - name: Run MyPy (type checking)
+        run: mypy .
+
+      - name: Run Bandit (security)
+        run: bandit -r . -x tests,migrations -ll
+
+      - name: Run pip-audit (dependency vulnerabilities)
+        run: pip-audit --desc --format=json --output=pip-audit-report.json || true
+        continue-on-error: true
+
+      - name: Upload pip-audit report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pip-audit-report
+          path: backend/pip-audit-report.json
+          retention-days: 30
+
+      - name: Run pytest with coverage
+        run: pytest -v --tb=short
+        env:
+          VSS_DATA_DIR: /tmp/vss-test-data
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          retention-days: 30
+
+  # Frontend linting, type checking, and tests
+  frontend:
+    name: Frontend (TypeScript/React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Prettier format check
+        run: npm run format:check
+
+      - name: Run TypeScript type check
+        run: npm run typecheck
+
+      - name: Run Vitest (when tests exist)
+        run: npm run test --if-present
+        continue-on-error: true
+
+      - name: Build production bundle
+        run: npm run build
+
+  # Integration tests with full stack
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,test]"
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Start backend server
+        run: |
+          mkdir -p /tmp/vss-integration-data
+          python -m uvicorn main:app --host 127.0.0.1 --port 8001 &
+          echo $! > backend.pid
+          sleep 5
+          curl -f http://127.0.0.1:8001/api/health || exit 1
+
+      - name: Run integration tests
+        run: |
+          python -m pytest backend/tests/ -v -k "integration or api" --tb=short
+        env:
+          VSS_DATA_DIR: /tmp/vss-integration-data
+
+      - name: Stop backend server
+        if: always()
+        run: |
+          kill $(cat backend.pid) 2>/dev/null || true
+
+  # Security scanning
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit --desc --format=json --output=pip-audit-report.json || true
+        working-directory: ./backend
+
+      - name: Run npm audit
+        run: |
+          npm audit --json > npm-audit-report.json || true
+        working-directory: ./frontend
+
+      - name: Upload security reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            backend/pip-audit-report.json
+            frontend/npm-audit-report.json
+          retention-days: 90
+
+      - name: Check for critical vulnerabilities
+        run: |
+          if [ -f backend/pip-audit-report.json ]; then
+            CRITICAL=$(jq '[.vulnerabilities[] | select(.fix_versions != null and .aliases[]? | test("CVE"))] | length' backend/pip-audit-report.json)
+            if [ "$CRITICAL" -gt 0 ]; then
+              echo "Found $CRITICAL critical vulnerabilities in Python dependencies"
+              exit 1
+            fi
+          fi
+          if [ -f frontend/npm-audit-report.json ]; then
+            CRITICAL=$(jq '[.vulnerabilities[] | select(.severity == "critical")] | length' frontend/npm-audit-report.json)
+            if [ "$CRITICAL" -gt 0 ]; then
+              echo "Found $CRITICAL critical vulnerabilities in Node dependencies"
+              exit 1
+            fi
+          fi
+
+  # Build and test release artifacts
+  release:
+    name: Release Build
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, integration, security]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip build
+          pip install -e .
+
+      - name: Install frontend dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Build Python package
+        run: python -m build --wheel --sdist
+
+      - name: Verify package contents
+        run: |
+          ls -la dist/
+          python -c "import tarfile; t = tarfile.open('dist/video_search_studio-*.tar.gz'); print('Source dist contents:'); [print(m.name) for m in t.getmembers()]"
+
+      - name: Create release archive
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          mkdir -p release
+          # Copy backend source (excluding .venv, __pycache__, data, tests, migrations)
+          rsync -av --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' --exclude='data' --exclude='tests' --exclude='migrations' --exclude='.pytest_cache' backend/ release/backend/
+          # Copy frontend source (excluding node_modules, dist)
+          rsync -av --exclude='node_modules' --exclude='dist' frontend/ release/frontend/
+          # Copy root files
+          cp README.md CHANGELOG.md LICENSE* requirements.txt pyproject.toml install.sh install.bat release/ 2>/dev/null || true
+          # Create archive
+          tar -czf "video-search-studio-${VERSION}.tar.gz" -C release .
+          sha256sum "video-search-studio-${VERSION}.tar.gz" > "video-search-studio-${VERSION}.tar.gz.sha256"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: |
+            video-search-studio-*.tar.gz
+            video-search-studio-*.tar.gz.sha256
+            dist/*.whl
+            dist/*.tar.gz
+          retention-days: 90
+
+  # Docker build (optional)
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, integration, security]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          load: true
+          tags: video-search-studio:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Test Docker image
+        run: |
+          docker run --rm -d --name vss-test -p 8001:8001 video-search-studio:latest
+          sleep 10
+          curl -f http://127.0.0.1:8001/api/health || exit 1
+          docker stop vss-test
+
+# Summary job for status badge
+  summary:
+    name: CI Summary
+    runs-on: ubuntu-latest
+    needs: [backend, frontend, integration, security]
+    if: always()
+    steps:
+      - name: Check job statuses
+        run: |
+          echo "Backend: ${{ needs.backend.result }}"
+          echo "Frontend: ${{ needs.frontend.result }}"
+          echo "Integration: ${{ needs.integration.result }}"
+          echo "Security: ${{ needs.security.result }}"
+          if [[ "${{ needs.backend.result }}" != "success" ]] || \
+             [[ "${{ needs.frontend.result }}" != "success" ]] || \
+             [[ "${{ needs.integration.result }}" != "success" ]] || \
+             [[ "${{ needs.security.result }}" != "success" ]]; then
+            echo "::error::One or more CI jobs failed"
+            exit 1
+          fi

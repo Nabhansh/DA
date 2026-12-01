@@ -1,54 +1,69 @@
-import sqlite3, numpy as np, logging
-from pathlib import Path
-from sqlalchemy.orm import Session
-from models import TranscriptSegment
-from fastembed import TextEmbedding
+"""Persist FTS5 keyword indexes and optional FastEmbed semantic vectors."""
+
+import sqlite3
+
+import numpy as np
+from config import get_logger
 from database import DB_PATH
+from models import TranscriptSegment
+from sqlalchemy.orm import Session
 
-log = logging.getLogger(__name__)
-_embed_model: TextEmbedding | None = None
+log = get_logger(__name__)
+_embed_model = None
 
 
-def get_embed_model() -> TextEmbedding:
+def get_embed_model():
     global _embed_model
     if _embed_model is None:
-        log.info("Loading FastEmbed model (multilingual-e5-small)")
+        from fastembed import TextEmbedding
+
+        log.info("Loading multilingual-e5-small embedding model")
         _embed_model = TextEmbedding(model_name="intfloat/multilingual-e5-small")
     return _embed_model
 
 
-async def index_video_segments(video_id: str, db: Session):
+def index_video_segments(video_id: str, db: Session, semantic_enabled: bool = True) -> int:
     segments = (
         db.query(TranscriptSegment)
         .filter_by(video_id=video_id)
         .order_by(TranscriptSegment.start_seconds)
         .all()
     )
-    if not segments:
-        return
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("DELETE FROM segment_embeddings WHERE video_id = ?", (video_id,))
+        try:
+            conn.execute("DELETE FROM fts_segments WHERE video_id = ?", (video_id,))
+            if segments:
+                conn.executemany(
+                    "INSERT INTO fts_segments (video_id, segment_id, text) VALUES (?, ?, ?)",
+                    [
+                        (video_id, segment.id, segment.edited_text or segment.text)
+                        for segment in segments
+                    ],
+                )
+        except sqlite3.OperationalError:
+            log.warning("FTS5 is unavailable; keyword search will use LIKE")
+        conn.commit()
 
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    # Remove old FTS5 entries for this video
-    cur.execute("DELETE FROM fts_segments WHERE video_id = ?", (video_id,))
-    cur.execute("DELETE FROM segment_embeddings WHERE video_id = ?", (video_id,))
-
-    texts = [seg.text for seg in segments]
-    model = get_embed_model()
-    embeddings = list(model.embed(texts))  # List[np.ndarray]
-
-    for seg, embedding in zip(segments, embeddings):
-        cur.execute(
-            "INSERT INTO fts_segments (video_id, segment_id, text) VALUES (?, ?, ?)",
-            (seg.video_id, seg.id, seg.text),
-        )
-        blob = np.array(embedding, dtype=np.float32).tobytes()
-        cur.execute(
-            "INSERT OR REPLACE INTO segment_embeddings (segment_id, video_id, embedding) VALUES (?, ?, ?)",
-            (seg.id, seg.video_id, blob),
-        )
-
-    conn.commit()
-    conn.close()
-    log.info(f"Indexed {len(segments)} segments for video {video_id}")
+    if segments and semantic_enabled:
+        try:
+            model = get_embed_model()
+            texts = [f"passage: {segment.edited_text or segment.text}" for segment in segments]
+            embeddings = list(model.embed(texts))
+            with sqlite3.connect(DB_PATH) as conn:
+                sql = (
+                    "INSERT OR REPLACE INTO segment_embeddings "
+                    "(segment_id, video_id, embedding) VALUES (?, ?, ?)"
+                )
+                conn.executemany(
+                    sql,
+                    [
+                        (segment.id, video_id, np.asarray(embedding, dtype=np.float32).tobytes())
+                        for segment, embedding in zip(segments, embeddings, strict=False)
+                    ],
+                )
+                conn.commit()
+        except Exception:
+            # Keyword index is already safely persisted; don't discard a completed transcript.
+            log.exception("Semantic embedding generation failed; keeping FTS keyword index")
+    return len(segments)
