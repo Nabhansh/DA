@@ -1,6 +1,7 @@
 """YouTube URL validation, metadata extraction and audio download via yt-dlp."""
 
 import asyncio
+import os
 import re
 import shutil
 from collections.abc import Callable
