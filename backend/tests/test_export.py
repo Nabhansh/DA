@@ -10,7 +10,11 @@ from models import TranscriptSegment, Video
 @pytest.fixture
 async def client():
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"X-VSS-Backend-Token": "test-backend-token"},
+    ) as test_client:
         yield test_client
 
 

@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: video-search-studio-api
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    disk:
+      name: video-search-studio-data
+      mountPath: /app/data
+      sizeGB: 10
+    envVars:
+      - key: VSS_DATA_DIR
+        value: /app/data
+      - key: DOWNLOAD_DIR
+        value: /app/data/downloads
+      - key: HF_HOME
+        value: /app/data/huggingface
+      - key: WHISPER_MODEL
+        value: base
+      - key: WHISPER_DEVICE
+        value: cpu
+      - key: MAX_JOB_MEMORY_MB
+        value: "768"
+      - key: MIN_DISK_SPACE_GB
+        value: "1.0"
+      - key: VSS_BACKEND_TOKEN
+        sync: false

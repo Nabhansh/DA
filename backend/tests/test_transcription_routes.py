@@ -6,7 +6,10 @@ from models import AppSetting, ProcessingJob, ProcessingStatus, Video
 
 
 def api_client():
-    return TestClient(main.app)
+    return TestClient(
+        main.app,
+        headers={"X-VSS-Backend-Token": "test-backend-token"},
+    )
 
 
 def youtube_metadata(**overrides):

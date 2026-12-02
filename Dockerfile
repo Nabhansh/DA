@@ -16,7 +16,7 @@ RUN npm ci
 
 # Copy source and build
 COPY frontend/ ./
-ARG VITE_API_URL=http://127.0.0.1:8001/api
+ARG VITE_API_URL=/api
 ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build
 
@@ -47,6 +47,7 @@ FROM python:3.12-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     ca-certificates \
+    gosu \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
@@ -64,12 +65,9 @@ COPY backend/ ./backend/
 # Copy built frontend from frontend-builder stage
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
-# Create data directories with correct permissions
-RUN mkdir -p /app/data/downloads /app/data/chunks /app/data/huggingface && \
-    chown -R vss:vss /app
-
-# Switch to non-root user
-USER vss
+# Copy startup entrypoint to initialize persistent-volume permissions.
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 
 # Environment variables
 ENV VSS_DATA_DIR=/app/data
@@ -85,6 +83,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
 # Expose port
 EXPOSE 8001
 
-# Run application
+# Initialize the persistent volume as root, then run the app as vss.
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 WORKDIR /app/backend
 CMD ["sh", "-c", "exec python -m uvicorn main:app --host 0.0.0.0 --port ${PORT:-8001}"]

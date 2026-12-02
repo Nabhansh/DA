@@ -72,7 +72,7 @@ For a single-process production preview, build the frontend with `npm --prefix f
 
 ## Production deployment
 
-The production frontend and API are deployed separately. No deployment is triggered by this repository change.
+The production frontend and API are deployed separately. This repository includes a Render Blueprint in `render.yaml` and a Cloudflare Pages Function that proxies same-origin `/api` requests to the backend. No deployment is triggered by this repository change.
 
 ### Cloudflare Pages frontend
 
@@ -84,28 +84,35 @@ Connect the repository to Cloudflare Pages and use:
 | Build command | `npm ci && npm run build` |
 | Build output directory | `dist` |
 
-Set the Pages build-time variable `VITE_API_URL` to the complete backend API base URL, for example `https://api.example.com/api` (do not add a trailing slash). Vite embeds this value into the static bundle at build time; changing it requires a new Pages build. The frontend defaults to the local API URL only when this variable is not set.
+The frontend uses `/api` in production and `http://127.0.0.1:8001/api` in local development. Leave `VITE_API_URL` unset for the same-origin Pages Function proxy.
+
+Set these Cloudflare Pages Functions environment variables (not `VITE_*` variables):
+
+| Variable | Value |
+| --- | --- |
+| `VSS_BACKEND_URL` | The Render backend origin, for example `https://video-search-studio-api.onrender.com` (no path) |
+| `VSS_BACKEND_TOKEN` | The same secret configured for the Render service |
+
+`frontend/functions/api/[[path]].js` forwards `/api` requests and adds the backend token server-side. Never expose this token in frontend build variables or browser code.
 
 ### Railway or Render backend
 
-Deploy from the repository root with the existing root `Dockerfile` and root build context. The image includes FFmpeg, the API, and a frontend bundle; when running the frontend separately on Pages, set `VITE_API_URL` in the Pages project as above. The Dockerfile also accepts a `VITE_API_URL` build argument for deployments that serve the bundled frontend from the backend container.
+Create the Render service from the repository's `render.yaml` on the `codex/production-deployment` branch. It deploys the root `Dockerfile`, attaches a 10 GB persistent disk at `/app/data`, and configures the health check and CPU transcription defaults.
 
-Attach a persistent platform volume/disk at **`/app/data`**. Configure these service environment variables:
+Set the prompted `VSS_BACKEND_TOKEN` value in Render and use the exact same value for the Cloudflare Pages Functions variable. Configure these service environment variables if deploying outside the Blueprint:
 
 | Variable | Value | Purpose |
 | --- | --- | --- |
 | `VSS_DATA_DIR` | `/app/data` | SQLite database and application data |
 | `DOWNLOAD_DIR` | `/app/data/downloads` | Downloaded audio |
 | `HF_HOME` | `/app/data/huggingface` | Downloaded speech and embedding models |
-| `CORS_ORIGINS` | `https://<your-pages-domain>` | Comma-separated exact browser origins allowed to call the API |
+Use the platform-provided `PORT` when available; the container defaults to port `8001` for local/self-hosted use. Keep the SQLite database (`/app/data/video_search.db`), its FTS5 indexes, and SQLite WAL files on this persistent filesystem. Do not put SQLite on Cloudflare R2 or ephemeral container storage; use object storage only for suitable backups or exported files.
 
-Use the platform-provided `PORT` when available; the container defaults to port `8001` for local/self-hosted use. Configure the service health check as `/api/health`. Keep the SQLite database (`/app/data/video_search.db`), its FTS5 indexes, and SQLite WAL files on this persistent filesystem. Do not put SQLite on Cloudflare R2 or ephemeral container storage; use object storage only for suitable backups or exported files.
+The Pages Function makes browser API calls same-origin, so production browser requests do not need cross-origin CORS access to the Render service. `CORS_ORIGINS` remains available for direct development or other authorized cross-origin clients; wildcard origins are rejected because the API uses credentialed CORS.
 
-When `CORS_ORIGINS` is unset, the API allows the local Vite origins `http://localhost:5173` and `http://127.0.0.1:5173`. In production, set it to the exact Pages/custom-domain origins (comma-separated, without paths or trailing slashes); this replaces the development defaults. Wildcard origins are rejected because the API uses credentialed CORS.
+### Backend access
 
-### Private access is required
-
-The application does not implement user authentication. **Do not expose the Pages site or API publicly until both are protected.** A supported deployment approach is Cloudflare Zero Trust Access on both hostnames, with an identity-provider allow-list (or equivalent organization policy). If the frontend and API use different subdomains, configure Access to share its authorization cookie across the parent domain where supported; the frontend API client sends credentials, and the backend allows credentials only for the explicit `CORS_ORIGINS`. Verify a real signed-in browser request and preflight against the deployed hostnames. If the platform/Access arrangement cannot securely authenticate cross-origin API requests, keep the service private behind an authenticated same-origin proxy or implement application-level authentication before public access. CORS is not an authentication mechanism.
+The backend requires `X-VSS-Backend-Token` on every route except `GET /api/health` and `OPTIONS`; requests without a configured server token fail closed. Browser requests go through the Pages Function, which injects the token without exposing it to JavaScript. Keep the Pages site access-controlled for the intended users: the backend token authenticates the proxy, not individual end users.
 
 Do not store secrets in `VITE_*` variables: they are public in the built frontend. Never place API credentials or service tokens in the browser bundle.
 
@@ -113,7 +120,7 @@ Do not store secrets in `VITE_*` variables: they are public in the built fronten
 
 By default, the SQLite database is stored at `backend/data/video_search.db`, and downloaded audio is stored under `backend/data/downloads/`. Set `VSS_DATA_DIR` to move the database/data directory, or `DOWNLOAD_DIR` to change the audio directory before starting the backend.
 
-The frontend API URL defaults to `http://127.0.0.1:8001/api`. To override it, create `frontend/.env` with:
+The frontend API URL defaults to `http://127.0.0.1:8001/api` in development. To override it, create `frontend/.env` with:
 
 ```env
 VITE_API_URL=http://127.0.0.1:8001/api

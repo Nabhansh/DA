@@ -76,7 +76,11 @@ def test_production_middleware_is_registered_and_applied():
     client = TestClient(main.app)
     response = client.get(
         "/api/videos/missing",
-        headers={"Origin": "http://127.0.0.1:5173", "X-Correlation-ID": "test-request-1"},
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "X-Correlation-ID": "test-request-1",
+            "X-VSS-Backend-Token": "test-backend-token",
+        },
     )
 
     assert response.status_code == 404
@@ -89,6 +93,43 @@ def test_production_middleware_is_registered_and_applied():
         LoggingMiddleware,
     ]
     assert main.app.user_middleware[2].cls.__name__ == "middleware_factory"
+    assert main.app.user_middleware[3].cls is main.BackendTokenMiddleware
+
+
+def test_backend_auth_fails_closed_and_allows_only_health_and_options(monkeypatch):
+    client = TestClient(main.app)
+    monkeypatch.delenv("VSS_BACKEND_TOKEN")
+
+    missing_configuration = client.get("/api/videos/")
+    health = client.get("/api/health")
+    preflight = client.options(
+        "/api/videos/",
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert missing_configuration.status_code == 503
+    assert health.status_code == 200
+    assert preflight.status_code == 200
+
+    monkeypatch.setenv("VSS_BACKEND_TOKEN", "expected-token")
+    assert client.get("/api/videos/").status_code == 401
+    assert (
+        client.get(
+            "/api/videos/",
+            headers={"X-VSS-Backend-Token": "incorrect-token"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/videos/",
+            headers={"X-VSS-Backend-Token": "expected-token"},
+        ).status_code
+        == 200
+    )
 
 
 def test_rate_limit_blocks_the_request_without_running_the_endpoint(monkeypatch):

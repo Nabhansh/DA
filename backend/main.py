@@ -7,7 +7,7 @@ from config import configure_logging, get_cors_origins, get_logger, run_migratio
 from errors import register_exception_handlers
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from middleware import LoggingMiddleware, create_rate_limiter
+from middleware import BackendTokenMiddleware, LoggingMiddleware, create_rate_limiter
 from routers import export, search, settings, transcription, videos
 from services.job_manager import graceful_shutdown, recover_interrupted_jobs
 
@@ -44,8 +44,11 @@ app = FastAPI(
 # Register exception handlers for RFC 7807 Problem Details
 register_exception_handlers(app)
 
-# Add middleware (order matters: outer to inner)
-# Rate limiting (outermost - applied first)
+# Starlette wraps middleware in reverse registration order; the last added is outermost.
+# Backend authentication; health checks and preflight requests are exempt.
+app.add_middleware(BackendTokenMiddleware)
+
+# Register middleware from inner to outer. Rate limiting runs before authentication.
 app.add_middleware(
     create_rate_limiter(
         default_requests=100,
