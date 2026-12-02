@@ -2,56 +2,38 @@
 
 ## Final quality assurance and release scorecard (2026-12-02)
 
-This scorecard supersedes earlier totals and statuses in this historical report. Status terms are used literally; NOT VERIFIED items are not claimed as passing.
+This is the authoritative run summary; older entries below are historical and superseded.
 
 | Area | Status | Result |
 |---|---|---|
-| Frontend unit tests | PASSED | 127 tests in 28 files |
-| Frontend statements | PASSED | 90.07% (configured minimum 85%) |
-| Frontend branches | PASSED | 80.00% (configured minimum 80%) |
-| Frontend functions | PASSED | 91.46% (configured minimum 85%) |
-| Frontend lines | PASSED | 92.03% (configured minimum 85%) |
-| Backend tests | PASSED | 36 tests on system Python 3.15.2, isolated temporary SQLite database |
-| Backend source coverage | FAILED | 53.25%, below the existing `pyproject.toml` minimum of 90%; no threshold was changed |
-| ESLint / Prettier / TypeScript | PASSED | All checks pass |
-| Production build | PASSED | Vite 8.4.0; 264.08 kB JS (84.30 kB gzip), 34.41 kB CSS (8.45 kB gzip); no build warning |
-| Ruff / MyPy / Bandit | PASSED | All configured checks pass; Bandit reports no medium/high findings at `-ll` |
-| npm audit | PASSED | 0 vulnerabilities |
-| `git diff --check` | PASSED | Staged and unstaged diffs checked |
-| Pre-commit | PASSED | All configured hooks passed; pinned upstream hook metadata emits a deprecated-stage warning |
-| Playwright command | FAILED (environment) | 36 configured runs attempted; app navigation to localhost was blocked by the sandbox, and WebKit was not installed |
-| Chromium workflows | NOT VERIFIED | Browser assertions could not reach the Vite server |
-| Firefox workflows | NOT VERIFIED | Browser assertions could not reach the Vite server |
-| WebKit workflows | NOT VERIFIED | Playwright WebKit executable missing |
-| Accessibility | PARTIALLY VERIFIED | Source review, theme-token contrast calculations, and keyboard/focus unit tests; axe run blocked with Playwright |
-| WCAG 2.2 AA / screen reader | NOT VERIFIED | No complete assistive-technology or browser audit was possible; no conformance claim |
-| Performance benchmarks | NOT VERIFIED | Build bundle size measured; runtime/Lighthouse benchmarks not run |
+| Frontend unit suite / coverage | PASSED | 127 tests; lines 92.03%, statements 90.07%, functions 91.46%, branches 80.00%; existing thresholds unchanged |
+| Backend suite / source coverage | PASSED | 111 passed; 90.75% application coverage including migrations, with the existing 90% gate |
+| Frontend lint, format, typecheck, build | PASSED | ESLint, Prettier, TypeScript, and production build |
+| Backend lint, typecheck, security | PASSED | Ruff and MyPy pass; Bandit `-ll` has no medium/high findings |
+| npm audit / pip-audit | PASSED | 0 npm advisories; pip-audit found no known advisories in declared requirements |
+| Middleware / TestClient | VERIFIED | Production middleware and lifespan tested using real ASGI requests and synchronous TestClient; no middleware bypass |
+| Chromium E2E | PASSED | 14 workflows, including critical editing, search, settings, responsive, and accessibility paths |
+| Firefox E2E | PASSED | Same 14 workflows passed |
+| WebKit E2E | NOT VERIFIED | Runtime cannot load on Fedora: required `libicudata.so.74` is absent (host ICU 78) |
+| Accessibility | PARTIALLY VERIFIED | Axe checks across primary screens in dark/light themes, editor, dialog, and 320px layout; keyboard checks passed |
+| WCAG 2.2 AA / screen reader | NOT VERIFIED | No screen-reader testing or formal conformance evaluation; no full-compliance claim |
+| Performance | PARTIALLY VERIFIED | Startup, dashboard, synthetic search corpus, SQLite, and generated speech measured; methodology/results in PERFORMANCE_REPORT.md |
+| Pre-commit | PASSED | All configured all-files hooks passed, including Ruff, MyPy, Bandit, secret detection, frontend ESLint, Prettier, and TypeScript |
+| Git release | NOT VERIFIED | No commit or push because WebKit is an unverified required gate |
 
-### Playwright and browser limitation
+### Browser, accessibility, and middleware evidence
 
-The configured Chromium, Firefox, and WebKit projects were invoked (12 workflows per project). The run ended with 36 failures because the shell sandbox blocked access to the local Vite origin (`127.0.0.1:5173`); WebKit also lacked its installed executable. No workflow is marked as a pass based on this run. Browser installation or a second local-network attempt was not made under the sandbox restriction.
+Playwright ran on localhost in Chromium and Firefox: 14 tests passed per browser. The workflows use deterministic API mocks and cover dashboard/library navigation, transcription, transcript editing, autosave/retry/conflict, undo/redo, search/history/pagination, theme/settings, mobile navigation, and keyboard/dialog behavior. Axe runs cover dashboard, library, search, settings, transcription/editor screens in dark and light themes, the delete dialog, and a 320px viewport. WebKit was installed but failed before tests could start because its runtime needs ICU 74; installing a compatible host package was not possible in this user environment, and substituting incompatible ICU libraries was not attempted.
 
-### Accessibility audit scope
+Keyboard-only Playwright checks exercised focus visibility, skip navigation, modal Tab/Escape behavior, and mobile navigation. Theme-token contrast spot checks were 14.43:1 / 8.30:1 / 5.76:1 for dark primary / secondary / muted text and 17.85:1 / 10.35:1 / 5.68:1 for light text against their theme panel backgrounds; these do not cover every component, state, or color pairing. Axe is not a substitute for assistive-technology testing. Screen-reader behavior and formal WCAG conformance remain unverified.
 
-Source review confirmed a main skip link, named primary navigation and form controls, visible keyboard focus, reduced-motion CSS, modal dialog semantics and focus handling, status/alert announcements, and page-level heading structure. The tested dialog focus/Tab/Escape behavior is covered in unit tests. Contrast calculations for the primary text tokens on their theme panel backgrounds were: dark primary 14.43:1, secondary 8.30:1, muted 5.76:1; light primary 17.85:1, secondary 10.35:1, muted 5.68:1. These token checks are not an exhaustive audit of every rendered color pairing. The automated axe test exists in the Playwright suite but was not executable here; screen-reader behavior and full WCAG 2.2 AA conformance remain NOT VERIFIED.
+Production middleware tests use real ASGI/TestClient requests and cover registration/order, rate limiting, correlation/request logging, exception conversion, CORS, lifespan, and response behavior. Current test environment: FastAPI 0.165.0, Starlette 1.10.0, AnyIO 4.16.0, HTTPX 0.28.1 and Python 3.12.15. The earlier TestClient stall was reproduced only in the initial setup; the current synchronous TestClient runs successfully. Uvicorn graceful shutdown was verified through its lifespan; signal exit status is not interpreted as a server failure.
 
-### Final backend results
+### Coverage and release details
 
-The 36-test backend suite passed against a scratch database to avoid touching `backend/data`. API/export tests use async ASGI transport and test-only inline adapters because the installed AnyIO worker and Starlette middleware transport stalls in this environment. Middleware runtime behavior and the synchronous TestClient path remain NOT VERIFIED. Alembic revision: `6e2d124df0f0 (head)`.
+Backend tests use isolated temporary SQLite databases and include endpoints, validation, middleware, settings, database operations, migrations, backup/restore, transcription, search, jobs, cancellation/retry, and error handling. The backend-local `.coveragerc` is necessary for the documented `cd backend` invocation; it prevents test modules from inflating application coverage. Coverage includes migrations and does not reduce the 90% threshold.
 
-The backend source coverage command used the backend source directory and the repository's coverage exclusions; it measured 53.25% and failed the existing 90% gate. The default `backend/pytest.ini` sets `addopts = -ra`, so the documented backend pytest command does not invoke the root `pyproject.toml` coverage arguments. A separate coverage run is therefore necessary to reveal this gap. Coverage is not being reported as passing, and the threshold was not reduced.
-
-`pre-commit run --all-files` passed Ruff, Ruff format, MyPy, Bandit, general file/secret checks, and all three frontend hooks (ESLint, Prettier, TypeScript). Pre-commit emitted a non-failing warning because the pinned upstream `pre-commit-hooks` revision declares deprecated `commit`/`push` stage names; this repository's `default_stages` is set to `pre-commit`.
-
-### TestClient diagnosis and limitation
-
-The earlier minimal-app reproduction used FastAPI 0.165.0, Starlette 1.10.0, AnyIO 4.16.0, HTTPX 0.28.1, and Python 3.12.15. A minimal FastAPI app reproduced a hang for synchronous handlers through Starlette `TestClient`; the same sync handler hung under stock async ASGI transport. Async handlers worked, and `asyncio.to_thread` itself worked, but AnyIO's worker runner blocked. Sync SQLite/database work from a worker thread also blocked in that reproduction. Starlette 1.10 `BaseHTTPMiddleware` `call_next` stalled as well. The final backend suite was run separately on system Python 3.15.2. The diagnosis isolates the earlier hang to that environment's framework/concurrency transport combination, rather than app startup, database migration, dependency overrides, or route logic.
-
-API/export tests now use async ASGI transport with test-scoped dependency overrides and inline adapters for synchronous handlers/stream iterators. User middleware is excluded from that test transport because the installed BaseHTTPMiddleware path stalls. The application middleware is unchanged and therefore is not verified by those route integration tests. A normal ASGI server runtime and sync `TestClient` remain unavailable for verification in this environment; this is not claimed as a production application defect or as fixed.
-
-### Backup coverage details
-
-The multipart route cases cover the `backup_file` field, valid SQLite structure, invalid SQLite input, missing upload, cleanup, and the 100 MiB boundary. A separate isolated round-trip test exercises the actual database backup and restore functions against temporary SQLite files, preserving data and checking integrity. API response tests also cover integrity status. The production local database was not overwritten by the round-trip test.
+The WebKit runtime limitation means cross-browser acceptance is incomplete. Accordingly, no release commit or push was created. Historical test/client diagnostics and earlier test totals later in this report should not be read as current results.
 
 ## Current audited run (2026-12-01)
 

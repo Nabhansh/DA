@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from middleware import LoggingMiddleware, create_rate_limiter
 from routers import export, search, settings, transcription, videos
-from services.job_manager import graceful_shutdown, recover_interrupted_jobs, setup_signal_handlers
+from services.job_manager import graceful_shutdown, recover_interrupted_jobs
 
 configure_logging()
 run_migrations()
@@ -21,7 +21,6 @@ logger = get_logger(__name__)
 async def lifespan(app: FastAPI):
     # Startup
     logger.info("Application starting up")
-    setup_signal_handlers()
 
     # Recover interrupted jobs from previous run
     recovered = recover_interrupted_jobs()
@@ -134,6 +133,7 @@ def health_detailed():
 
         mem = psutil.virtual_memory()
         checks["memory"] = {
+            "status": "ok",
             "available_gb": round(mem.available / (1024**3), 2),
             "percent_used": mem.percent,
         }

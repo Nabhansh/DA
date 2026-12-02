@@ -1,209 +1,52 @@
 # Video Search Studio - Performance Report
 
-## Final release measurement — 2026-12-02
+## Final local benchmark — 2026-12-02
 
-| Measurement | Status | Result |
+All results below are local measurements on synthetic or generated data. They are not production SLAs or claims about large libraries, real uploaded media, or GPU performance.
+
+### Environment
+
+| Component | Environment |
+|---|---|
+| OS / architecture | Fedora Linux 45, x86_64 |
+| CPU | AMD Ryzen 7 250, 16 logical CPUs |
+| GPU | Radeon 780M; benchmark workloads used CPU |
+| Memory | 14.78 GiB RAM |
+| Python / Node | Python 3.12.15 / Node 22.23.1 |
+| SQLite / FFmpeg | SQLite 3.53.1 / FFmpeg 9.0.2 |
+| Search model | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, 384 dimensions, FastEmbed 0.9.1; model metadata size 0.22 GB |
+| Transcription model | faster-whisper `base`, int8 CPU; cached model artifacts about 142 MiB |
+
+### Results
+
+| Measurement | Dataset / method | Result |
 |---|---|---|
-| Production frontend build | PASSED | Vite build completed; JavaScript 264.08 kB (84.30 kB gzip), CSS 34.41 kB (8.45 kB gzip) |
-| Transcription throughput | NOT VERIFIED | No representative model/video benchmark run |
-| Search latency / P95 | NOT VERIFIED | No representative 10K-item dataset or timing run |
-| Browser TTI / Lighthouse | NOT VERIFIED | Browser page was not reachable through the shell sandbox |
-| Memory and resource usage | NOT VERIFIED | No profiling session recorded |
+| API startup readiness | 3 fresh Uvicorn processes; time from process start until `/api/health` responded, including imports and migrations | 684.01, 646.94, 647.38 ms; median **647.38 ms** |
+| Graceful shutdown | Uvicorn SIGTERM to process exit after lifespan cleanup | about **215 ms** |
+| Dashboard ready | Local Vite, deterministic mocked API, 5 Chromium page-ready runs | median **230.52 ms**; observed range 227.48–267.60 ms |
+| Keyword search | 100 synthetic videos / 1,000 transcript segments; 20 warmed searches | P50 **0.94 ms**, P95 **1.01 ms** |
+| Semantic search | Same corpus, supported FastEmbed model loaded locally; 20 warmed searches | P50 **10.87 ms**, P95 **11.65 ms** |
+| Hybrid search | Same corpus; 20 warmed searches | P50 **18.97 ms**, P95 **20.94 ms** |
+| Embedding/index build | 1,000 synthetic segments | **3,132.70 ms** |
+| SQLite video list | 20 synthetic records | P50 **0.25 ms** |
+| SQLite segment load | 10 segments | P50 **0.17 ms** |
+| Search resource use | During warmed search with model loaded | CPU average **799.3% of one logical core**; RSS after model/search **885.2 MiB** |
+| Transcription | Generated 48.06-second English eSpeak NG audio; faster-whisper base, int8 CPU | model load **0.82 s**; inference **7.59 s**; RTF **0.158** (about 6.3x real time); 7 segments |
+| Transcription resource use | Same generated-speech run; after both embedding and transcription models were loaded | CPU average **395.1% of one logical core**; RSS **1,170.8 MiB** |
+| Production bundle | Vite production build | JavaScript 264.10 kB (84.31 kB gzip); CSS 34.50 kB (8.47 kB gzip) |
 
-Bundle sizes are build output measurements, not runtime performance claims. The benchmark tables below remain intentionally unpopulated until measurements can be collected on documented reference hardware.
+### Method and limitations
 
-## Overview
-Performance benchmarks for Video Search Studio. All benchmarks must be run on specified hardware with reproducible procedures.
+- Startup timing used three cold Uvicorn process starts against the configured isolated local database. Readiness was the first successful `/api/health` response; it includes interpreter imports and migrations but not browser startup.
+- Dashboard timing used a local Vite server and deterministic mocked API responses. Five samples are too few to make a stable percentile claim; the maximum observed value is shown instead of labeling it a statistically meaningful p95.
+- Search used a reproducible synthetic corpus of 100 videos and 1,000 transcript segments. Twenty warmed measurements were collected per query type after the supported 384-dimension embedding model loaded. P50/P95 describe those 20 observations only.
+- SQLite list/load timings use the same local synthetic fixture. They do not measure write throughput, backup/restore, or large-database contention.
+- Transcription used locally generated eSpeak NG English audio, not user media or a YouTube download. The reported RTF is inference time divided by the 48.06-second audio duration; model loading is listed separately.
+- CPU percentages are expressed as a percentage of one logical core, so values above 100% reflect parallel work. RSS values are sampled after model/search loads, not a measured peak.
+- No 10K/100K search corpus, large-library UI test, GPU benchmark, real video corpus, Lighthouse run, or production TTI benchmark was performed. These remain unverified.
 
----
+The semantic model was changed during validation because the previous E5 identifier was unsupported by installed FastEmbed 0.9.1. The replacement loaded successfully and generated 384-dimensional embeddings; the benchmark therefore measures the corrected semantic-search path, not the previously configured fallback behavior.
 
-## Test Environment
+## Release status
 
-### Hardware Specifications
-| Component | Specification |
-|-----------|---------------|
-| CPU | TBD |
-| GPU | TBD |
-| RAM | TBD |
-| Storage | TBD (SSD/HDD) |
-| OS | TBD |
-
-### Software Versions
-| Component | Version |
-|-----------|---------|
-| Python | TBD |
-| Node.js | TBD |
-| FFmpeg | TBD |
-| yt-dlp | TBD |
-| Faster-Whisper | TBD |
-| CTranslate2 | TBD |
-| FastEmbed | TBD |
-| SQLite | TBD |
-
----
-
-## Benchmark Categories
-
-### 1. Transcription Throughput
-
-| Model | Device | Video Duration | Audio Duration | Time | RTF (Real-Time Factor) |
-|-------|--------|----------------|----------------|------|------------------------|
-| tiny | CPU | - | - | - | - |
-| base | CPU | - | - | - | - |
-| small | CPU | - | - | - | - |
-| medium | CPU | - | - | - | - |
-| large-v3 | CPU | - | - | - | - |
-| tiny | CUDA | - | - | - | - |
-| base | CUDA | - | - | - | - |
-| small | CUDA | - | - | - | - |
-| medium | CUDA | - | - | - | - |
-| large-v3 | CUDA | - | - | - | - |
-
-**RTF Formula:** `Transcription Time / Audio Duration` (lower is better, <1.0 = faster than real-time)
-
-### 2. Resource Consumption
-
-| Model | Device | Peak RAM (GB) | Peak VRAM (GB) | Avg CPU % | Avg GPU % |
-|-------|--------|---------------|----------------|-----------|-----------|
-| tiny | CPU | - | N/A | - | N/A |
-| base | CPU | - | N/A | - | N/A |
-| small | CPU | - | N/A | - | N/A |
-| medium | CPU | - | N/A | - | N/A |
-| large-v3 | CPU | - | N/A | - | N/A |
-| tiny | CUDA | - | - | - | - |
-| base | CUDA | - | - | - | - |
-| small | CUDA | - | - | - | - |
-| medium | CUDA | - | - | - | - |
-| large-v3 | CUDA | - | - | - | - |
-
-### 3. Audio Processing
-
-| Operation | Duration | Time | Throughput |
-|-----------|----------|------|------------|
-| FFmpeg probe (1h audio) | - | - | - |
-| Chunk splitting (1h audio, 10min chunks) | - | - | - |
-| Format conversion (MP3 → WAV 16kHz mono) | - | - | - |
-
-### 4. Search Latency
-
-| Index Size | Query Type | P50 (ms) | P95 (ms) | P99 (ms) |
-|------------|------------|----------|----------|----------|
-| 1K segments | Keyword (FTS5) | - | - | - |
-| 1K segments | Semantic | - | - | - |
-| 1K segments | Hybrid | - | - | - |
-| 10K segments | Keyword (FTS5) | - | - | - |
-| 10K segments | Semantic | - | - | - |
-| 10K segments | Hybrid | - | - | - |
-| 100K segments | Keyword (FTS5) | - | - | - |
-| 100K segments | Semantic | - | - | - |
-| 100K segments | Hybrid | - | - | - |
-
-### 5. Database Performance
-
-| Operation | Records | Time (ms) |
-|-----------|---------|-----------|
-| Video list (paginated) | - | - |
-| Segment load (single video) | - | - |
-| Segment insert (batch) | - | - |
-| FTS5 index build | - | - |
-| Embedding index build | - | - |
-| Backup (SQLite .dump) | - | - |
-| Restore | - | - |
-
-### 6. Frontend Performance
-
-| Metric | Target | Measured |
-|--------|--------|----------|
-| Initial load (TTI) | < 3s | - |
-| Time to First Byte | < 200ms | - |
-| Bundle size (gzipped) | < 500KB | - |
-| Search results render (100 items) | < 100ms | - |
-| Transcript editor (1000 segments) | < 200ms | - |
-| Theme toggle | < 50ms | - |
-
-### 7. Large Library Performance
-
-| Library Size | Operation | Time | Memory |
-|--------------|-----------|------|--------|
-| 100 videos | App startup | - | - |
-| 100 videos | Library list render | - | - |
-| 100 videos | Full search | - | - |
-| 1000 videos | App startup | - | - |
-| 1000 videos | Library list render | - | - |
-| 1000 videos | Full search | - | - |
-
----
-
-## Benchmark Procedures
-
-### Transcription Benchmark
-```bash
-# Procedure:
-# 1. Prepare test videos of known durations (5min, 30min, 1h, 3h)
-# 2. Ensure models are pre-downloaded
-# 3. Run transcription 3x per model/device combo
-# 4. Record median time and resource usage
-# 5. Calculate RTF
-```
-
-### Search Benchmark
-```bash
-# Procedure:
-# 1. Generate test database with N segments
-# 2. Warm up cache with 10 queries
-# 3. Run 100 queries, measure latency
-# 4. Report P50, P95, P99
-```
-
-### Frontend Benchmark
-```bash
-# Procedure:
-# 1. Build production bundle
-# 2. Serve via backend static files
-# 3. Use Lighthouse CI or web-vitals
-# 4. Test with simulated library sizes
-```
-
----
-
-## Regression Tracking
-
-| Date | Commit | Transcription RTF (base/CPU) | Search P95 (10K) | Frontend TTI | Notes |
-|------|--------|------------------------------|------------------|--------------|-------|
-| - | - | - | - | - | Baseline |
-
----
-
-## Optimization Opportunities
-
-*To be populated after benchmarking*
-
----
-
-## Hardware-Specific Notes
-
-### CPU Only (Intel/AMD)
-- Use `int8` quantization for Whisper models
-- Consider `OMP_NUM_THREADS` tuning
-- AVX2/AVX-512 detection for optimal performance
-
-### NVIDIA GPU (CUDA)
-- Use `float16` for Whisper models
-- Monitor VRAM usage for model selection
-- Consider batch size for embedding generation
-
-### Apple Silicon
-- Use CoreML/Metal via CTranslate2
-- Unified memory architecture benefits
-
----
-
-## Sign-off
-
-- [ ] All benchmarks executed on reference hardware
-- [ ] Results documented with procedures
-- [ ] Regression detection configured in CI
-- [ ] Performance budgets established
-- [ ] Optimization opportunities prioritized
-
-**Benchmark Engineer:** _________________ **Date:** _________________
+Performance is **PARTIALLY VERIFIED**: the targeted local startup, dashboard, search, database-read, and synthetic transcription measurements were collected and are reproducible in scope. Results should not be generalized beyond this hardware, model, and small synthetic corpus.

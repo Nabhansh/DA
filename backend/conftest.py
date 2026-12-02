@@ -1,36 +1,19 @@
-"""Shared pytest configuration and sandbox async ASGI compatibility."""
+"""Shared pytest configuration for isolated application tests."""
 
-import fastapi.dependencies.utils
-import fastapi.routing
+import database
 import pytest
-import starlette.responses
-from database import SessionLocal, get_db
+from database import Base, SessionLocal, get_db
 from main import app
 
 
 @pytest.fixture(autouse=True)
-def use_asyncio_thread_runner(monkeypatch):
-    """Run integration routes without the sandbox's stalled AnyIO worker runner.
+def isolate_request_database(monkeypatch):
+    """Keep the live middleware stack while isolating database and limiter state."""
+    app.middleware_stack = None
 
-    The installed AnyIO 4.16.0 worker path hangs for a minimal FastAPI app. These
-    adapters keep the ASGI/router/dependency path under test while executing small
-    synchronous route and response iterators inline. Middleware stays out of the
-    transport tests because Starlette 1.10 BaseHTTPMiddleware also stalls here.
-    """
-
-    async def run_sync(func, *args, **kwargs):
-        return func(*args, **kwargs)
-
-    monkeypatch.setattr(fastapi.routing, "run_in_threadpool", run_sync)
-    monkeypatch.setattr(fastapi.dependencies.utils, "run_in_threadpool", run_sync)
-
-    async def iterate_inline(iterator):
-        for item in iterator:
-            yield item
-
-    monkeypatch.setattr(starlette.responses, "iterate_in_threadpool", iterate_inline)
-    monkeypatch.setattr(app, "user_middleware", [])
-    monkeypatch.setattr(app, "middleware_stack", None)
+    with database.engine.begin() as connection:
+        for table in reversed(Base.metadata.sorted_tables):
+            connection.execute(table.delete())
 
     async def get_test_db():
         db = SessionLocal()

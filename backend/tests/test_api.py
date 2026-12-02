@@ -53,16 +53,20 @@ async def test_application_lifespan_recovers_and_shuts_down(monkeypatch):
     import main
 
     events: list[str] = []
-    monkeypatch.setattr(main, "setup_signal_handlers", lambda: events.append("signals"))
-    monkeypatch.setattr(main, "recover_interrupted_jobs", lambda: [])
+
+    def recover():
+        events.append("recovered")
+        return []
+
+    monkeypatch.setattr(main, "recover_interrupted_jobs", recover)
 
     async def shutdown(reason):
         events.append(reason)
 
     monkeypatch.setattr(main, "graceful_shutdown", shutdown)
     async with app.router.lifespan_context(app):
-        assert events == ["signals"]
-    assert events == ["signals", "application_shutdown"]
+        assert events == ["recovered"]
+    assert events == ["recovered", "application_shutdown"]
 
 
 async def test_video_list_segments_edit_and_delete(client):
@@ -83,6 +87,54 @@ async def test_video_list_segments_edit_and_delete(client):
     assert updated.json()["text"] == "Edited text."
 
     assert (await client.delete(f"/api/videos/{video_id}")).json()["deleted"] is True
+
+
+async def test_video_and_segment_routes_report_missing_resources(client):
+    video_id = create_video()
+    existing = await client.get(f"/api/videos/{video_id}")
+    assert existing.status_code == 200
+    assert existing.json()["segment_count"] == 1
+
+    missing_video_id = str(uuid.uuid4())
+    assert (await client.get(f"/api/videos/{missing_video_id}")).status_code == 404
+    assert (await client.get(f"/api/videos/{missing_video_id}/segments")).status_code == 404
+    assert (
+        await client.patch(
+            "/api/videos/segments/missing-segment",
+            json={"text": "Updated"},
+        )
+    ).status_code == 404
+    assert (await client.delete(f"/api/videos/{missing_video_id}")).status_code == 404
+
+
+async def test_video_edit_and_delete_tolerate_missing_search_tables(client, monkeypatch, tmp_path):
+    import routers.videos as videos
+
+    video_id = create_video()
+    with SessionLocal() as db:
+        segment_id = db.query(TranscriptSegment).filter_by(video_id=video_id).one().id
+        video = db.query(Video).filter_by(id=video_id).one()
+        audio_directory = tmp_path / "audio"
+        audio_directory.mkdir()
+        audio_file = audio_directory / "audio.wav"
+        audio_file.write_bytes(b"test audio")
+        video.audio_path = str(audio_file)
+        db.commit()
+
+    empty_database = tmp_path / "without-search-index.db"
+    sqlite3.connect(empty_database).close()
+    monkeypatch.setattr(videos, "DB_PATH", str(empty_database))
+
+    updated = await client.patch(
+        f"/api/videos/segments/{segment_id}",
+        json={"text": "Edited without FTS"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["text"] == "Edited without FTS"
+
+    deleted = await client.delete(f"/api/videos/{video_id}")
+    assert deleted.status_code == 200
+    assert not audio_directory.exists()
 
 
 async def test_settings_get_and_update(client):

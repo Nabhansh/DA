@@ -87,6 +87,8 @@ def download_backup():
     """Download a backup of the database."""
     import tempfile
 
+    from starlette.background import BackgroundTask
+
     timestamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d_%H%M%S")
     backup_filename = f"video_search_backup_{timestamp}.db"
 
@@ -100,6 +102,7 @@ def download_backup():
             media_type="application/octet-stream",
             filename=backup_filename,
             headers={"Content-Disposition": f'attachment; filename="{backup_filename}"'},
+            background=BackgroundTask(Path(backup_path).unlink, missing_ok=True),
         )
     except Exception as exc:
         Path(backup_path).unlink(missing_ok=True)

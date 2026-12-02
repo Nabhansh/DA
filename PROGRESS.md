@@ -1,15 +1,25 @@
 # Video Search Studio - Progress Tracker
 
-## Final quality assurance and release preparation (2026-12-02)
+## Final 10/10 verification mission (2026-12-02)
 
-- Frontend unit suite: 127 passed in 28 files. Measured coverage: 90.07% statements, 80.00% branches, 91.46% functions, and 92.03% lines. All configured coverage gates pass; none were lowered.
-- Backend suite: 36 passed using isolated temporary SQLite storage. Coverage includes API, export, backup/restore, transcription lifecycle, upload validation, and migration behavior. A source-only backend coverage run measured 53.25%, below the existing 90% threshold in `pyproject.toml`; the documented `backend/pytest.ini` command bypasses that coverage configuration. This remains a release blocker; the threshold was not reduced.
-- Frontend ESLint, Prettier check, TypeScript, production build, Ruff, MyPy, Bandit, npm audit (0 vulnerabilities), and `git diff --check` pass. The production build no longer emits the mixed dynamic/static import warning.
-- Playwright was attempted across Chromium, Firefox, and WebKit (36 configured runs), but app navigation to `127.0.0.1:5173` was blocked by the shell sandbox; WebKit's executable is also absent. Cross-browser workflows are NOT VERIFIED. Do not interpret that attempt as successful E2E coverage.
-- Accessibility is PARTIALLY VERIFIED by source review, primary theme-token contrast calculations, and dialog keyboard/focus unit tests. The axe suite could not run because browser tests could not reach the local app; real screen-reader behavior and full WCAG 2.2 AA conformance remain NOT VERIFIED.
-- Tracked coverage databases and tracked generated Python `egg-info` metadata were removed. Ignore rules now cover coverage output, generated frontend artifacts, app data, and `*.egg-info/`. Frontend hooks use explicit filename matching and the deprecated pre-commit stage was updated.
-- Production bundle measured 264.08 kB JavaScript / 84.30 kB gzip and 34.41 kB CSS / 8.45 kB gzip. Transcription/search runtime benchmarks and Lighthouse metrics remain NOT VERIFIED.
-- `pre-commit run --all-files` passed, including frontend lint/format/typecheck hooks. It emitted a non-failing warning from the pinned upstream pre-commit-hooks revision about deprecated upstream stage names; this repository's `default_stages` is updated. No release commit will be created while the configured backend coverage gate fails. See [TEST_REPORT.md](./TEST_REPORT.md), [SECURITY_AUDIT.md](./SECURITY_AUDIT.md), and [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md).
+This update supersedes earlier release-readiness statements below. Work is on
+`codex/final-10-10-verification`, based on fetched `origin/main` commit
+`1c142c059c0aeac87527fe62b5789184c254608c`. No commit or push was made.
+
+| Category | Status | Evidence / remaining limitation |
+|---|---|---|
+| Frontend unit tests and coverage | PASSED | 127 tests; lines 92.03%, statements 90.07%, functions 91.46%, branches 80.00%; configured thresholds unchanged |
+| Backend tests and source coverage | PASSED | 111 tests; 90.75% application-source coverage including migrations; configured 90% gate unchanged |
+| Production middleware and TestClient | VERIFIED | Real TestClient/ASGI middleware exercised; rate limit, logging, exceptions, CORS, lifespan and graceful Uvicorn signal shutdown tested |
+| Chromium and Firefox E2E | PASSED | 14 workflows per browser, including transcription, editing, autosave/retry/conflict, undo/redo, search/history/pagination, settings, and responsive navigation |
+| WebKit E2E | NOT VERIFIED | Runtime downloaded, but Fedora host lacks `libicudata.so.74`; available ICU is 78, so no incompatible-library workaround was attempted |
+| Accessibility | PARTIALLY VERIFIED | Axe checks in dark/light themes, transcript editor, dialog, and 320px layout; keyboard focus/trapping and reduced motion exercised. No screen-reader pass or formal WCAG conformance claim |
+| Performance | PARTIALLY VERIFIED | Startup, dashboard, 1K-segment keyword/semantic/hybrid search, SQLite, and generated-speech transcription measured; see PERFORMANCE_REPORT.md for methodology and scope |
+| Dependency/static security | PASSED | npm audit: 0 advisories; pip-audit: no known advisories for declared requirements; Bandit `-ll`: no medium/high findings. Requirements remain ranges without a Python lock |
+| Pre-commit / repository hygiene | PASSED | All hooks, including frontend lint/format/typecheck and private-key detection, passed; `git diff --check` is clean |
+| Git release | PARTIALLY VERIFIED | Coverage artifacts are ignored and untracked; no commit/push because the requested WebKit gate remains unavailable |
+
+Production defects fixed during verification included a nonfunctional FastEmbed model identifier, application signal handlers overriding Uvicorn, rate-limited requests reaching endpoints, health status degradation, and test coverage accidentally counting test code. Full details are in [TEST_REPORT.md](./TEST_REPORT.md), [SECURITY_AUDIT.md](./SECURITY_AUDIT.md), and [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md).
 
 ## Repository audit and Phase 2.5 verification (2026-12-01)
 

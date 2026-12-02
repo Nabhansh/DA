@@ -376,15 +376,17 @@ This final record supersedes the older Phase 2.7–2.8 acceptance statuses above
 
 | Requirement | Status | Evidence / remaining work |
 |---|---|---|
-| Frontend unit tests and coverage | PASSED | 127 tests; 90.07% statements, 80.00% branches, 91.46% functions, 92.03% lines |
-| Backend regression tests | PASSED | 36 tests with isolated temporary SQLite storage |
-| Backend source coverage | FAILED | 53.25%, below the existing `pyproject.toml` 90% threshold; backend coverage work remains |
-| ESLint, Prettier, TypeScript, production build | PASSED | Final checks pass; build emits no mixed-import warning |
-| Ruff, MyPy, Bandit, npm audit | PASSED | Bandit has no medium/high findings at configured `-ll`; npm audit reports 0 vulnerabilities |
-| Generated-file and ignore cleanup | PASSED | Tracked coverage databases and generated `egg-info` removed; ignore rules updated |
-| Frontend pre-commit matching | PASSED | Hooks use frontend file matching and no deprecated `default_stages` value |
-| Playwright cross-browser workflows | NOT VERIFIED | 36 runs attempted; sandbox blocked local Vite origin; WebKit executable missing |
-| Accessibility / WCAG 2.2 AA | PARTIALLY VERIFIED | Source and limited contrast/keyboard checks; axe, screen-reader use, and exhaustive rendered-page audit unavailable |
-| Performance benchmarks | NOT VERIFIED | Production bundle measured; runtime and Lighthouse benchmarks not run |
+| Frontend unit tests and coverage | PASSED | 127 tests; statements 90.07%, branches 80.00%, functions 91.46%, lines 92.03% |
+| Backend regression tests and source coverage | PASSED | 111 tests; 90.75% source coverage including migrations with the existing 90% gate |
+| Frontend checks/build | PASSED | ESLint, Prettier, TypeScript, and Vite production build |
+| Backend checks | PASSED | Ruff, MyPy, Bandit configured `-ll`; full Bandit reports four low subprocess heuristics |
+| Pre-commit | PASSED | All-files run passed all configured hooks, including private-key detection and frontend hooks |
+| Dependency audit | PASSED | Frontend npm audit: 0; pip-audit declared requirements: no known advisories |
+| Production middleware / TestClient | VERIFIED | Production stack tested with real ASGI and synchronous TestClient requests; Uvicorn shutdown verified |
+| Chromium and Firefox | PASSED | 14 deterministic E2E workflows passed in each browser |
+| WebKit | NOT VERIFIED | Browser binary downloaded, but runtime fails on missing Fedora `libicudata.so.74` |
+| Accessibility | PARTIALLY VERIFIED | Axe in both themes for primary pages and editor, plus dialog/mobile; keyboard checks passed. Screen reader and formal conformance remain unverified |
+| Performance | PARTIALLY VERIFIED | Local startup, dashboard, real-model 1K-segment search, SQLite, and synthetic speech benchmarks recorded; no Lighthouse or large-scale/real-video benchmark |
+| Git release | NOT VERIFIED | Branch remains uncommitted; WebKit is a required gate and did not run successfully |
 
-No coverage thresholds were reduced. The backend coverage gate remains a release blocker, so no release commit is being created. Refer to [TEST_REPORT.md](./TEST_REPORT.md), [SECURITY_AUDIT.md](./SECURITY_AUDIT.md), and [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md) for the full scorecard and limitations.
+The branch is `codex/final-10-10-verification`, based on fetched `origin/main` commit `1c142c059c0aeac87527fe62b5789184c254608c`. No thresholds were changed. Since the WebKit gate is unverified, no release commit or push was made. See [TEST_REPORT.md](./TEST_REPORT.md), [SECURITY_AUDIT.md](./SECURITY_AUDIT.md), and [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md) for detailed evidence and limitations.
