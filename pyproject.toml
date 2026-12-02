@@ -1,3 +1,4 @@
+
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
@@ -9,7 +10,7 @@ description = "Local-first YouTube transcription and transcript search applicati
 readme = "README.md"
 license = "MIT"
 authors = [
-    {name = "Video Search Studio Contributors"},
+    { name = "Video Search Studio Contributors" },
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -92,6 +93,7 @@ select = [
     "PTH", # flake8-pathlib
     "ERA", # eradicate
 ]
+
 [tool.ruff.lint.per-file-ignores]
 "backend/tests/*" = ["PTH123"]
 "backend/routers/*" = ["B008"]
@@ -184,8 +186,8 @@ exclude_lines = [
 
 [tool.bandit]
 targets = ["backend"]
-exclude_dirs = ["backend/tests", "backend/migrations"]
-skip = ["B101", "B601"]  # assert_used, shell_check (we use subprocess.run with list args)
+exclude_dirs = ["backend/migrations"]
+skips = ["B101"]
 
 [tool.pip-audit]
 desc = "on"

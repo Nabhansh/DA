@@ -4,12 +4,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from config import configure_logging, get_cors_origins, get_logger, run_migrations
+from dotenv import load_dotenv
 from errors import register_exception_handlers
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from middleware import BackendTokenMiddleware, LoggingMiddleware, create_rate_limiter
 from routers import export, search, settings, transcription, videos
 from services.job_manager import graceful_shutdown, recover_interrupted_jobs
+
+# Load local environment variables before application initialization.
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 configure_logging()
 run_migrations()

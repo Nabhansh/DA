@@ -1,8 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL:
-    import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8001/api' : '/api'),
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 300_000,
   withCredentials: true,
 });
@@ -15,9 +14,13 @@ export const videoApi = {
   updateSegment: (id: string, text: string, version?: number) =>
     api.patch(`/videos/segments/${encodeURIComponent(id)}`, { text, version }),
   exportTranscriptTxt: (videoId: string) =>
-    api.get(`/export/${encodeURIComponent(videoId)}/txt`, { responseType: 'blob' }),
+    api.get(`/export/${encodeURIComponent(videoId)}/txt`, {
+      responseType: 'blob',
+    }),
   exportTranscriptCsv: (videoId: string) =>
-    api.get(`/export/${encodeURIComponent(videoId)}/csv`, { responseType: 'blob' }),
+    api.get(`/export/${encodeURIComponent(videoId)}/csv`, {
+      responseType: 'blob',
+    }),
 };
 
 export const transcriptionApi = {
@@ -57,9 +60,15 @@ export const settingsApi = {
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const detail = error.response?.data?.detail;
+
     if (typeof detail === 'string') return detail;
-    if (detail && typeof detail === 'object' && 'message' in detail) return String(detail.message);
+
+    if (detail && typeof detail === 'object' && 'message' in detail) {
+      return String(detail.message);
+    }
+
     return error.message || 'The API request failed.';
   }
+
   return error instanceof Error ? error.message : 'An unexpected error occurred.';
 }
