@@ -88,13 +88,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         allowed, remaining, reset_seconds = self._is_allowed(key, limit)
 
-        response = await call_next(request)
-
-        # Add rate limit headers
-        response.headers["X-RateLimit-Limit"] = str(limit.requests)
-        response.headers["X-RateLimit-Remaining"] = str(max(0, remaining))
-        response.headers["X-RateLimit-Reset"] = str(reset_seconds)
-
         if not allowed:
             from errors import ProblemDetail
             from fastapi.responses import JSONResponse
@@ -128,6 +121,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 },
             )
 
+        response = await call_next(request)
+        response.headers["X-RateLimit-Limit"] = str(limit.requests)
+        response.headers["X-RateLimit-Remaining"] = str(max(0, remaining))
+        response.headers["X-RateLimit-Reset"] = str(reset_seconds)
         return response  # type: ignore[no-any-return]
 
 

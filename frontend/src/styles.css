@@ -1947,13 +1947,17 @@ select:focus-visible {
 .video-channel,
 .video-card-meta,
 .search-intro p,
+.search-field kbd,
 .transcript-video p,
 .search-summary,
 .result-card p,
 .result-meta,
 .empty-state p,
+.section-heading p,
 .panel-heading p,
+.workflow-step > span,
 .workflow-step p,
+.info-footnote,
 .field-label,
 .stat-label,
 .settings-note,
@@ -1995,6 +1999,9 @@ select:focus-visible {
   color: var(--text-primary);
   background-color: var(--input-bg);
   border-color: var(--input-border);
+}
+.settings-note code {
+  color: var(--text-secondary);
 }
 .url-input-wrap input {
   border: 0;

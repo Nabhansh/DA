@@ -3,7 +3,6 @@
 import asyncio
 import atexit
 import datetime as dt
-import signal
 import tempfile
 import threading
 import time
@@ -181,23 +180,6 @@ async def graceful_shutdown(signal_name: str = "SIGTERM") -> None:
         log.warning("Some jobs did not complete during shutdown", remaining=remaining)
     else:
         log.info("All jobs completed during graceful shutdown")
-
-
-def setup_signal_handlers() -> None:
-    """Set up signal handlers for graceful shutdown."""
-
-    def signal_handler(signum, frame):
-        signal_name = signal.Signals(signum).name
-        log.info("Received shutdown signal", signal=signal_name)
-        asyncio.create_task(graceful_shutdown(signal_name))
-
-    # Only set up signal handlers in main thread
-    try:
-        signal.signal(signal.SIGTERM, signal_handler)
-        signal.signal(signal.SIGINT, signal_handler)
-    except (ValueError, OSError):
-        # Not in main thread or signals not supported
-        pass
 
 
 def is_shutting_down() -> bool:

@@ -321,6 +321,55 @@ test('provides mobile navigation and handles an empty library', async ({ page })
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible();
   await expect(page.getByText('Your library is empty')).toBeVisible();
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320);
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test('supports keyboard skip navigation and reduced-motion preferences', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+
+  const skipLink = page.getByRole('link', { name: 'Skip to content' });
+  await page.keyboard.press('Tab');
+  await expect(skipLink).toBeFocused();
+  expect(await skipLink.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThan(
+    0
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const transitionDuration = await page
+    .locator('body')
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).transitionDuration));
+  expect(transitionDuration).toBeLessThan(0.001);
+});
+
+test('traps and restores keyboard focus in the delete confirmation dialog', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  const deleteButton = page.getByRole('button', { name: 'Delete video' });
+  await deleteButton.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Delete video and transcript?' });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  const confirm = dialog.getByRole('button', { name: 'Delete' });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(confirm).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
 });
 
 test('has no automated WCAG 2.2 AA violations across primary application pages', async ({
@@ -328,6 +377,9 @@ test('has no automated WCAG 2.2 AA violations across primary application pages',
 }) => {
   await mockApi(page);
   await page.goto('/');
+  if ((await page.locator('.app-shell').getAttribute('data-theme')) !== 'dark') {
+    await page.locator('.theme-toggle').click();
+  }
 
   const pages = [
     { name: 'Dashboard', heading: 'Overview' },
@@ -350,4 +402,46 @@ test('has no automated WCAG 2.2 AA violations across primary application pages',
       `${item.name}: ${JSON.stringify(results.violations, null, 2)}`
     ).toEqual([]);
   }
+
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: /open transcript/i }).click();
+  await expect(page.getByRole('heading', { name: 'Transcript segments' })).toBeVisible();
+  const darkEditorResults = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    darkEditorResults.violations,
+    `Transcript editor (dark theme): ${JSON.stringify(darkEditorResults.violations, null, 2)}`
+  ).toEqual([]);
+
+  await page.getByRole('button', { name: /back to library/i }).click();
+  await page.getByRole('button', { name: 'Overview' }).click();
+  if ((await page.locator('.app-shell').getAttribute('data-theme')) !== 'dark') {
+    await page.locator('.theme-toggle').click();
+  }
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await page.locator('.theme-toggle').click();
+  for (const item of pages) {
+    if (item.name !== 'Dashboard') {
+      await page.getByRole('button', { name: item.name }).click();
+    }
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(
+      results.violations,
+      `${item.name} (light theme): ${JSON.stringify(results.violations, null, 2)}`
+    ).toEqual([]);
+  }
+
+  await page.getByRole('button', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: /open transcript/i }).click();
+  await expect(page.getByRole('heading', { name: 'Transcript segments' })).toBeVisible();
+  const editorResults = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    editorResults.violations,
+    `Transcript editor: ${JSON.stringify(editorResults.violations, null, 2)}`
+  ).toEqual([]);
 });

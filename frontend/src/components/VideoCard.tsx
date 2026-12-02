@@ -34,7 +34,7 @@ function formatTime(value = 0): string {
 
 export default function VideoCard({ video, onOpen, onDelete }: VideoCardProps) {
   const thumbnailLabel = [
-    video.status.replace(/_/g, ' '),
+    video.status.replace(/_/g, ' ').toUpperCase(),
     video.duration_seconds ? formatTime(video.duration_seconds) : undefined,
     `Open ${video.title}`,
   ]
@@ -51,7 +51,7 @@ export default function VideoCard({ video, onOpen, onDelete }: VideoCardProps) {
             <Film size={28} data-testid='film-icon' />
           </div>
         )}
-        <StatusPill status={video.status} />
+        <StatusPill status={video.status} />{' '}
         {video.duration_seconds ? (
           <span className='duration-tag'>{formatTime(video.duration_seconds)}</span>
         ) : null}

@@ -98,6 +98,8 @@ def run_migrations() -> None:
 
     from alembic import command
     from alembic.config import Config
+    from database import DATABASE_URL
 
     alembic_cfg = Config(str(Path(__file__).resolve().parent / "alembic.ini"))
+    alembic_cfg.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
     command.upgrade(alembic_cfg, "head")

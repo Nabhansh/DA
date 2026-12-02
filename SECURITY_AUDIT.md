@@ -1,42 +1,34 @@
 # Video Search Studio - Security Audit
 
-## Final dependency, static-analysis, and release audit — 2026-12-02
+## Final security review — 2026-12-02
 
-### npm dependency audit
+### Findings
 
-`npm audit` before remediation reported 10 findings: 3 critical, 1 high, and 6 moderate. The affected dependency paths were concentrated in the Vite/Vitest development toolchain, including Vite/esbuild, Vitest's mocker and worker packages, the Vite node runtime, and the coverage provider's `test-exclude`/glob/minimatch dependencies.
+The focused review of the current code changes found no substantiated exploitable vulnerability. No dependency upgrade was indicated by the audit results. This is not a penetration test or a claim that the complete application is vulnerability-free.
 
-Remediations:
+| Check | Status | Evidence |
+|---|---|---|
+| Frontend dependency audit | PASSED | `npm --prefix frontend audit`: 0 known vulnerabilities |
+| Python dependency audit | PASSED | `pip-audit -r requirements.txt`: no known advisories in the declared dependency resolution |
+| Bandit configured scan | PASSED | `.venv/bin/bandit -ll -c pyproject.toml -r backend`: no medium/high findings |
+| Focused security review | PASSED | No substantiated exploitable vulnerability found in reviewed changes |
+| Secret detection | PASSED | `pre-commit run --all-files` private-key detection hook passed |
 
-- Vite upgraded from 5.x to 8.4.0.
-- Vitest and `@vitest/coverage-v8` upgraded from 2.x to 5.1.2.
-- `@vitejs/plugin-react` upgraded from 4.x to 6.3.0 for Vite 8 compatibility.
-- `@testing-library/dom` made an explicit dev dependency so existing React Testing Library tests resolve their required peer package.
-- Vitest config now imports `defineConfig` from `vitest/config`, and the jest-dom setup uses the Vitest entry point. React 18 runtime dependencies were retained.
+### Python dependency details
 
-Node.js 22.23.1 satisfies Vite 8's `^20.19.0 || >=22.12.0` requirement and Vitest 5's `^22.12.0 || ^24.0.0 || >=26.0.0` requirement. The React plugin peer range was checked against Vite 8; the final frontend suite and production build pass.
+`requirements.txt` uses version ranges rather than exact pins, and the repository does not have a Python lockfile. The pip-audit result therefore applies to the dependency resolution checked at audit time, not every future install or a cryptographically locked environment. The scan found no vulnerable package/version pair, so no patched version or compatibility-risk upgrade was required. Re-run pip-audit against the deployment's resolved environment before release.
 
-Post-upgrade `npm audit`: **0 vulnerabilities**. No npm vulnerability remains to document by package/severity. The initial major upgrade attempt was rejected by npm's stale installed-tree peer resolution; package metadata confirmed Vite 8 / plugin-react 6 / Vitest 5 compatibility before using legacy peer resolution to regenerate the tree. No `npm audit fix --force` was used.
+The runtime versions exercised by middleware tests were FastAPI 0.165.0, Starlette 1.10.0, AnyIO 4.16.0, HTTPX 0.28.1, and Python 3.12.15. These are environment observations, not a declaration that all are pinned in requirements.
 
-### Python static security check
+### Bandit low-severity heuristics
 
-Bandit (`.venv/bin/bandit -ll -c pyproject.toml -r backend`) completed successfully with no medium or high findings. It reported four low-severity issues; the configured threshold is `-ll`, and no Bandit suppressions or quality rules were added during this work.
+An unfiltered Bandit scan reports four low-severity observations in `backend/services/audio_processor.py`: importing `subprocess` (B404, line 5), partial executable paths (B607, line 24), and `subprocess` calls (B603, lines 24 and 113). The calls use argument arrays and do not request a shell; the focused review did not identify shell interpolation or an exploitable command-injection path. These remain documented static-analysis heuristics rather than confirmed vulnerabilities. They were not hidden with suppressions. The project's configured `-ll` scan passes.
 
-### Final verification status
+### Remediation and remaining scope
 
-- `npm audit` — PASSED, 0 vulnerabilities.
-- Frontend unit tests — PASSED, 127 tests in 28 files; coverage: 90.07% statements, 80.00% branches, 91.46% functions, 92.03% lines.
-- Backend pytest — PASSED, 36 tests with isolated SQLite storage.
-- Backend source coverage — FAILED, 53.25% against the existing 90% project threshold; this remains a release blocker and no commit will be created.
-- ESLint, Prettier, TypeScript, production build, Ruff, MyPy, and Bandit — PASSED.
-- Playwright — attempted across Chromium, Firefox, and WebKit; cross-browser validation is NOT VERIFIED because localhost navigation was blocked by the shell sandbox and WebKit was not installed.
-- Accessibility — PARTIALLY VERIFIED. Source checks, primary text-token contrast calculations, and dialog keyboard/focus unit tests were performed; axe and screen-reader testing are NOT VERIFIED.
-- `pre-commit run --all-files` — PASSED, including private-key detection and frontend checks; upstream stage-name warning is documented in `TEST_REPORT.md`.
-- No complete penetration test or exhaustive secret audit was performed; see the scope and limitations below.
+- The previous npm audit had 10 findings in the Vite/Vitest development toolchain. Vite, Vitest, the React plugin, and coverage tooling were upgraded compatibly; the final audit reports zero findings. No `npm audit fix --force` was used.
+- Python dependency audit produced no known advisories; no Python package was force-upgraded.
+- `pre-commit run --all-files` passed, including private-key detection.
+- No complete penetration test, exhaustive SSRF/path traversal assessment, or production-environment secrets review was performed.
 
-### Remaining limitations
-
-- The automated npm audit covers the JavaScript dependency tree; a Python package vulnerability scan (`pip-audit`) was not run as part of this requested dependency audit.
-- Chromium, Firefox, and WebKit E2E were attempted, but no browser workflow completed because the local application origin was inaccessible in the shell sandbox. WebKit's executable was also missing.
-- Backend API integration tests require a test-only ASGI compatibility adapter because this environment's AnyIO 4.16.0 worker path and Starlette 1.10 `BaseHTTPMiddleware` stall. The test adapter excludes user middleware, so middleware behavior and the synchronous `TestClient` transport remain unverified here. Details are in `TEST_REPORT.md`.
-- No penetration test, formal SSRF/path traversal review, exhaustive rendered-page contrast check, or real screen-reader test was run in this phase. No full WCAG conformance claim is made.
+The appropriate release status is **PARTIALLY VERIFIED** for overall security assurance: configured static/dependency checks pass, but exact Python dependency locking and broader production security testing remain out of scope.

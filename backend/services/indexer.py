@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 log = get_logger(__name__)
 _embed_model = None
+EMBEDDING_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
 def get_embed_model():
@@ -17,8 +18,8 @@ def get_embed_model():
     if _embed_model is None:
         from fastembed import TextEmbedding
 
-        log.info("Loading multilingual-e5-small embedding model")
-        _embed_model = TextEmbedding(model_name="intfloat/multilingual-e5-small")
+        log.info("Loading multilingual MiniLM embedding model")
+        _embed_model = TextEmbedding(model_name=EMBEDDING_MODEL_NAME)
     return _embed_model
 
 
@@ -48,7 +49,7 @@ def index_video_segments(video_id: str, db: Session, semantic_enabled: bool = Tr
     if segments and semantic_enabled:
         try:
             model = get_embed_model()
-            texts = [f"passage: {segment.edited_text or segment.text}" for segment in segments]
+            texts = [segment.edited_text or segment.text for segment in segments]
             embeddings = list(model.embed(texts))
             with sqlite3.connect(DB_PATH) as conn:
                 sql = (

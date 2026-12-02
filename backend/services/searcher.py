@@ -60,7 +60,7 @@ def _semantic_scores(query: str, video_id: str | None) -> dict[str, float]:
         return scores
     try:
         model = get_embed_model()
-        query_embedding = np.asarray(list(model.embed([f"query: {query}"]))[0], dtype=np.float32)
+        query_embedding = np.asarray(list(model.embed([query]))[0], dtype=np.float32)
         for segment_id, raw_embedding in embeddings:
             vector = np.frombuffer(raw_embedding, dtype=np.float32)
             if vector.shape == query_embedding.shape:
