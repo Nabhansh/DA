@@ -1,6 +1,8 @@
 import logging
 
 import main
+import pytest
+from config import DEFAULT_CORS_ORIGINS, get_cors_origins
 from errors import (
     NotFoundException,
     http_exception_handler,
@@ -13,6 +15,61 @@ from middleware import LoggingMiddleware, RateLimitMiddleware, create_rate_limit
 from middleware.logging import logger as request_logger
 from middleware.rate_limit import RateLimitConfig
 from middleware.rate_limit import logger as limit_logger
+
+
+def test_cors_origins_default_to_local_development_origins(monkeypatch):
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    assert get_cors_origins() == list(DEFAULT_CORS_ORIGINS)
+
+
+def test_cors_origins_parse_explicit_comma_separated_origins(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://studio.example.com, https://preview.example.com ",
+    )
+
+    assert get_cors_origins() == [
+        "https://studio.example.com",
+        "https://preview.example.com",
+    ]
+
+
+def test_empty_cors_origins_keep_local_development_origins(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", " , ")
+
+    assert get_cors_origins() == list(DEFAULT_CORS_ORIGINS)
+
+
+def test_cors_origins_reject_wildcard_with_credentialed_cors(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://studio.example.com,*")
+
+    with pytest.raises(ValueError, match="explicit origins"):
+        get_cors_origins()
+
+
+def test_configured_cors_origin_is_allowed_for_preflight(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://studio.example.com")
+    app = FastAPI()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_cors_origins(),
+        allow_credentials=True,
+        allow_methods=["GET"],
+        allow_headers=["*"],
+    )
+
+    response = TestClient(app).options(
+        "/resource",
+        headers={
+            "Origin": "https://studio.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://studio.example.com"
+    assert response.headers["access-control-allow-credentials"] == "true"
 
 
 def test_production_middleware_is_registered_and_applied():

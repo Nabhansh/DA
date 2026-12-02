@@ -70,6 +70,45 @@ Open <http://127.0.0.1:5173>. API documentation is at <http://127.0.0.1:8001/doc
 
 For a single-process production preview, build the frontend with `npm --prefix frontend run build`, then start the backend; FastAPI will serve `frontend/dist` at `/` automatically when that folder exists.
 
+## Production deployment
+
+The production frontend and API are deployed separately. No deployment is triggered by this repository change.
+
+### Cloudflare Pages frontend
+
+Connect the repository to Cloudflare Pages and use:
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `frontend` |
+| Build command | `npm ci && npm run build` |
+| Build output directory | `dist` |
+
+Set the Pages build-time variable `VITE_API_URL` to the complete backend API base URL, for example `https://api.example.com/api` (do not add a trailing slash). Vite embeds this value into the static bundle at build time; changing it requires a new Pages build. The frontend defaults to the local API URL only when this variable is not set.
+
+### Railway or Render backend
+
+Deploy from the repository root with the existing root `Dockerfile` and root build context. The image includes FFmpeg, the API, and a frontend bundle; when running the frontend separately on Pages, set `VITE_API_URL` in the Pages project as above. The Dockerfile also accepts a `VITE_API_URL` build argument for deployments that serve the bundled frontend from the backend container.
+
+Attach a persistent platform volume/disk at **`/app/data`**. Configure these service environment variables:
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `VSS_DATA_DIR` | `/app/data` | SQLite database and application data |
+| `DOWNLOAD_DIR` | `/app/data/downloads` | Downloaded audio |
+| `HF_HOME` | `/app/data/huggingface` | Downloaded speech and embedding models |
+| `CORS_ORIGINS` | `https://<your-pages-domain>` | Comma-separated exact browser origins allowed to call the API |
+
+Use the platform-provided `PORT` when available; the container defaults to port `8001` for local/self-hosted use. Configure the service health check as `/api/health`. Keep the SQLite database (`/app/data/video_search.db`), its FTS5 indexes, and SQLite WAL files on this persistent filesystem. Do not put SQLite on Cloudflare R2 or ephemeral container storage; use object storage only for suitable backups or exported files.
+
+When `CORS_ORIGINS` is unset, the API allows the local Vite origins `http://localhost:5173` and `http://127.0.0.1:5173`. In production, set it to the exact Pages/custom-domain origins (comma-separated, without paths or trailing slashes); this replaces the development defaults. Wildcard origins are rejected because the API uses credentialed CORS.
+
+### Private access is required
+
+The application does not implement user authentication. **Do not expose the Pages site or API publicly until both are protected.** A supported deployment approach is Cloudflare Zero Trust Access on both hostnames, with an identity-provider allow-list (or equivalent organization policy). If the frontend and API use different subdomains, configure Access to share its authorization cookie across the parent domain where supported; the frontend API client sends credentials, and the backend allows credentials only for the explicit `CORS_ORIGINS`. Verify a real signed-in browser request and preflight against the deployed hostnames. If the platform/Access arrangement cannot securely authenticate cross-origin API requests, keep the service private behind an authenticated same-origin proxy or implement application-level authentication before public access. CORS is not an authentication mechanism.
+
+Do not store secrets in `VITE_*` variables: they are public in the built frontend. Never place API credentials or service tokens in the browser bundle.
+
 ## Local storage
 
 By default, the SQLite database is stored at `backend/data/video_search.db`, and downloaded audio is stored under `backend/data/downloads/`. Set `VSS_DATA_DIR` to move the database/data directory, or `DOWNLOAD_DIR` to change the audio directory before starting the backend.
