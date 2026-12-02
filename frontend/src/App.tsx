@@ -1,6 +1,6 @@
 // Main App component - refactored to use feature modules and global state
 
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import {
   Activity,
   AudioLines,
@@ -31,6 +31,62 @@ function AppInner() {
   const { hideToast, dispatch, showToast } = useAppContext();
   const { page, apiOnline, toasts, confirmDialog, theme, navigate } = useUIState();
 
+  // Use the local API during development and the Cloudflare Pages proxy in production.
+  const healthUrl = import.meta.env.DEV
+    ? 'http://127.0.0.1:8001/api/health'
+    : '/api/health';
+
+  // Keep the backend status synchronized with the actual API health.
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const controller = new AbortController();
+
+    const checkApi = async () => {
+      if (checking) return;
+
+      checking = true;
+
+      try {
+        const response = await fetch(healthUrl, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+
+        if (active) {
+          dispatch({
+            type: 'UI_SET_API_ONLINE',
+            payload: response.ok,
+          });
+        }
+      } catch {
+        if (active) {
+          dispatch({
+            type: 'UI_SET_API_ONLINE',
+            payload: false,
+          });
+        }
+      } finally {
+        checking = false;
+      }
+    };
+
+    // Check immediately when the application loads.
+    void checkApi();
+
+    // Recheck every 30 seconds.
+    const intervalId = window.setInterval(() => {
+      void checkApi();
+    }, 30000);
+
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(intervalId);
+    };
+  }, [dispatch, healthUrl]);
+
   const titleFor = (p: typeof page): string => {
     const titles: Record<typeof page, string> = {
       dashboard: 'Overview',
@@ -52,6 +108,7 @@ function AppInner() {
       <a className='skip-link' href='#main-content'>
         Skip to content
       </a>
+
       <aside className='sidebar'>
         <div className='brand'>
           <div className='brand-icon'>
@@ -62,7 +119,9 @@ function AppInner() {
             <div className='brand-subtitle'>STUDIO / LOCAL</div>
           </div>
         </div>
+
         <div className='nav-section-label'>WORKSPACE</div>
+
         <nav className='nav-list' aria-label='Primary navigation'>
           <NavItem
             active={page === 'dashboard'}
@@ -89,7 +148,9 @@ function AppInner() {
             onClick={() => handleNavigate('search')}
           />
         </nav>
+
         <div className='sidebar-spacer' />
+
         <div className='sidebar-bottom'>
           <NavItem
             active={page === 'settings'}
@@ -97,13 +158,21 @@ function AppInner() {
             label='Settings'
             onClick={() => handleNavigate('settings')}
           />
+
           <div className='local-status'>
             <span className={`health-dot ${apiOnline ? 'online' : 'offline'}`} />
             <div>
-              <strong>{apiOnline ? 'Backend connected' : 'Backend unavailable'}</strong>
-              <small>Local API · 127.0.0.1:8001</small>
+              <strong>
+                {apiOnline ? 'Backend connected' : 'Backend unavailable'}
+              </strong>
+              <small>
+                {import.meta.env.DEV
+                  ? 'Local API · 127.0.0.1:8001'
+                  : 'API · Render backend'}
+              </small>
             </div>
           </div>
+
           <div className='privacy-caption'>
             <HardDrive size={13} /> Your transcripts stay on this machine.
           </div>
@@ -116,17 +185,22 @@ function AppInner() {
             <div className='top-kicker'>VIDEO SEARCH STUDIO</div>
             <h1>{titleFor(page)}</h1>
           </div>
+
           <div className='topbar-actions'>
             <span className={`api-status ${apiOnline ? 'connected' : ''}`}>
               <span />
               {apiOnline ? 'API ONLINE' : 'API OFFLINE'}
             </span>
+
             <button
               className='icon-button theme-toggle'
               type='button'
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
               onClick={() =>
-                dispatch({ type: 'UI_SET_THEME', payload: theme === 'dark' ? 'light' : 'dark' })
+                dispatch({
+                  type: 'UI_SET_THEME',
+                  payload: theme === 'dark' ? 'light' : 'dark',
+                })
               }
             >
               {theme === 'dark' ? (
@@ -135,6 +209,7 @@ function AppInner() {
                 <Moon size={16} aria-hidden='true' />
               )}
             </button>
+
             <button
               className='icon-button'
               title='Refresh library'
@@ -145,6 +220,7 @@ function AppInner() {
             >
               <RefreshCw size={16} />
             </button>
+
             <button
               className='avatar-button'
               title='Local workspace'
@@ -155,15 +231,21 @@ function AppInner() {
             </button>
           </div>
         </header>
+
         {toasts.length > 0 && (
           <section className='toast-region' aria-label='Notifications'>
             {toasts.map((toast) => (
-              <Notice key={toast.id} type={toast.type} onDismiss={() => hideToast(toast.id)}>
+              <Notice
+                key={toast.id}
+                type={toast.type}
+                onDismiss={() => hideToast(toast.id)}
+              >
                 {toast.message}
               </Notice>
             ))}
           </section>
         )}
+
         {confirmDialog && <ConfirmDialog dialog={confirmDialog} />}
 
         <div className='page-content' id='main-content' tabIndex={-1}>
@@ -174,6 +256,7 @@ function AppInner() {
           {page === 'transcript' && <TranscriptEditor />}
           {page === 'settings' && <Settings />}
         </div>
+
         <footer className='app-footer'>
           <span>
             VIDEO SEARCH STUDIO <b>2.0</b>
