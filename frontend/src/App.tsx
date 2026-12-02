@@ -1,6 +1,6 @@
 // Main App component - refactored to use feature modules and global state
 
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import {
   Activity,
   AudioLines,
@@ -30,6 +30,57 @@ import './styles.css';
 function AppInner() {
   const { hideToast, dispatch, showToast } = useAppContext();
   const { page, apiOnline, toasts, confirmDialog, theme, navigate } = useUIState();
+
+  // Use the local API in development and the Cloudflare proxy in production.
+  const healthUrl = import.meta.env.DEV ? 'http://127.0.0.1:8001/api/health' : '/api/health';
+
+  // Synchronize the displayed status with the actual backend health.
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const controller = new AbortController();
+
+    const checkApi = async () => {
+      if (checking) return;
+      checking = true;
+
+      try {
+        const response = await fetch(healthUrl, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+
+        if (active) {
+          dispatch({
+            type: 'UI_SET_API_ONLINE',
+            payload: response.ok,
+          });
+        }
+      } catch {
+        if (active) {
+          dispatch({
+            type: 'UI_SET_API_ONLINE',
+            payload: false,
+          });
+        }
+      } finally {
+        checking = false;
+      }
+    };
+
+    void checkApi();
+
+    const intervalId = window.setInterval(() => {
+      void checkApi();
+    }, 30000);
+
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(intervalId);
+    };
+  }, [dispatch, healthUrl]);
 
   const titleFor = (p: typeof page): string => {
     const titles: Record<typeof page, string> = {
@@ -101,7 +152,9 @@ function AppInner() {
             <span className={`health-dot ${apiOnline ? 'online' : 'offline'}`} />
             <div>
               <strong>{apiOnline ? 'Backend connected' : 'Backend unavailable'}</strong>
-              <small>Local API · 127.0.0.1:8001</small>
+              <small>
+                {import.meta.env.DEV ? 'Local API · 127.0.0.1:8001' : 'API · Render backend'}
+              </small>
             </div>
           </div>
           <div className='privacy-caption'>
