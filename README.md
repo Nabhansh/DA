@@ -16,7 +16,8 @@ Video Search Studio is a local-first YouTube transcription and transcript search
 
 ## Requirements
 
-- Python 3.12 recommended (3.11 or 3.13 may also work depending on available wheels).
+
+- Python 3.12 recommended (3.11 or 3.13 may also work depending on available wheel).
 - Node.js 18+ and npm.
 - FFmpeg and FFprobe.
 - Internet access for YouTube downloads and first-time model downloads.
