@@ -1,4 +1,3 @@
-
 """YouTube URL validation, metadata extraction and audio download via yt-dlp."""
 
 import asyncio
@@ -28,7 +27,7 @@ YOUTUBE_HOSTS = {
 
 def _youtube_cookie_options() -> dict[str, str]:
     """Load optional YouTube cookies from a secure Netscape-format cookie file."""
-    cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    cookie_file = os.getenv("YTDLP_COOKIES_FILE", "").strip()
 
     if not cookie_file:
         return {}
@@ -37,13 +36,20 @@ def _youtube_cookie_options() -> dict[str, str]:
 
     if not path.is_file():
         raise RuntimeError(
-            f"YTDLP_COOKIES_FILE is configured but the file does not exist: {path}"
+            "YTDLP_COOKIES_FILE is configured but the file "
+            f"does not exist: {path}"
         )
 
-    if not path.is_readable():
+    # Verify actual read access instead of using Path.is_readable(),
+    # which is unavailable in Python 3.12.
+    try:
+        with path.open("rb"):
+            pass
+    except OSError as exc:
         raise RuntimeError(
-            f"YTDLP_COOKIES_FILE is configured but the file is not readable: {path}"
-        )
+            "YTDLP_COOKIES_FILE is configured but the file "
+            f"cannot be read: {path}"
+        ) from exc
 
     return {"cookiefile": str(path.resolve())}
 
@@ -56,7 +62,7 @@ def extract_youtube_id(url: str) -> str | None:
     candidate = url.strip()
 
     if "://" not in candidate:
-        candidate = "https://" + candidate
+        candidate = f"https://{candidate}"
 
     try:
         parsed = urlparse(candidate)
@@ -66,12 +72,14 @@ def extract_youtube_id(url: str) -> str | None:
     if parsed.scheme not in {"http", "https"}:
         return None
 
-    if (parsed.hostname or "").lower() not in YOUTUBE_HOSTS:
+    hostname = (parsed.hostname or "").lower()
+
+    if hostname not in YOUTUBE_HOSTS:
         return None
 
     video_id = None
 
-    if parsed.hostname and parsed.hostname.lower().endswith("youtu.be"):
+    if hostname in {"youtu.be", "www.youtu.be"}:
         path_parts = [part for part in parsed.path.split("/") if part]
         video_id = path_parts[0] if len(path_parts) == 1 else None
 
@@ -81,10 +89,18 @@ def extract_youtube_id(url: str) -> str | None:
     else:
         parts = [part for part in parsed.path.split("/") if part]
 
-        if len(parts) >= 2 and parts[0] in {"embed", "shorts", "live", "v"}:
+        if len(parts) >= 2 and parts[0] in {
+            "embed",
+            "shorts",
+            "live",
+            "v",
+        }:
             video_id = parts[1]
 
-    return video_id if video_id and VIDEO_ID_RE.fullmatch(video_id) else None
+    if video_id and VIDEO_ID_RE.fullmatch(video_id):
+        return video_id
+
+    return None
 
 
 def validate_youtube_url(url: str) -> bool:
@@ -99,13 +115,16 @@ def check_disk_space(
     """Check if there is sufficient disk space at the given path.
 
     Args:
-        path: Path to check disk space for.
-        min_gb: Minimum required free space in GB. Uses settings.min_disk_space_gb if None.
+        path: Existing directory to check.
+        min_gb: Minimum required free space in GB. Defaults to
+            settings.min_disk_space_gb.
 
     Returns:
-        Tuple of (has_space, free_gb).
+        Tuple containing (has_space, free_gb).
     """
-    min_required = min_gb if min_gb is not None else settings.min_disk_space_gb
+    min_required = (
+        min_gb if min_gb is not None else settings.min_disk_space_gb
+    )
 
     try:
         usage = shutil.disk_usage(path)
@@ -119,10 +138,13 @@ def check_disk_space(
             path=str(path),
             error=str(exc),
         )
+        # Preserve existing behavior when the disk check is unavailable.
         return True, 0.0
 
 
-async def extract_video_metadata(url: str) -> dict[str, str | int | None]:
+async def extract_video_metadata(
+    url: str,
+) -> dict[str, str | int | None]:
     """Extract YouTube video metadata without downloading the video."""
     if not validate_youtube_url(url):
         raise ValueError("Invalid YouTube URL")
@@ -137,16 +159,25 @@ async def extract_video_metadata(url: str) -> dict[str, str | int | None]:
             "extractor_retries": 2,
         }
 
-        # Use the configured cookie file when available.
+        # Apply cookies when configured on the hosting environment.
         options.update(_youtube_cookie_options())
 
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
 
+        if not isinstance(info, dict):
+            raise RuntimeError(
+                "yt-dlp did not return valid video metadata."
+            )
+
         return {
             "id": info.get("id") or extract_youtube_id(url),
             "title": info.get("title") or "Untitled video",
-            "channel": info.get("channel") or info.get("uploader") or "Unknown channel",
+            "channel": (
+                info.get("channel")
+                or info.get("uploader")
+                or "Unknown channel"
+            ),
             "thumbnail": info.get("thumbnail") or "",
             "duration": int(info.get("duration") or 0),
         }
@@ -160,31 +191,41 @@ async def download_audio(
     job_progress_callback: Callable[[float], None] | None = None,
     max_file_size_bytes: int | None = None,
 ) -> Path:
-    """Download audio from YouTube with size and disk space validation.
+    """Download YouTube audio with size and disk-space validation.
 
     Args:
         url: YouTube video URL.
         output_dir: Directory to save the audio file.
-        job_progress_callback: Optional callback for progress updates (0.0-1.0).
-        max_file_size_bytes: Maximum allowed file size.
-            Uses settings.max_audio_file_size_bytes if None.
+        job_progress_callback: Optional callback for download progress (0.0-1.0).
+        max_file_size_bytes: Maximum allowed file size. Defaults to
+            settings.max_audio_file_size_bytes.
 
     Returns:
         Path to the downloaded audio file.
 
     Raises:
-        ValueError: If URL is invalid or file size limit would be exceeded.
-        RuntimeError: If download fails or disk space is insufficient.
+        ValueError: If the URL is invalid or the file-size limit is invalid.
+        RuntimeError: If downloading fails or disk space is insufficient.
+        FileNotFoundError: If yt-dlp produces no usable audio file.
     """
     video_id = extract_youtube_id(url)
 
     if not video_id:
         raise ValueError("Invalid YouTube URL")
 
-    max_size = max_file_size_bytes or settings.max_audio_file_size_bytes
-    output_dir = Path(output_dir).expanduser().resolve()
+    max_size = (
+        max_file_size_bytes
+        if max_file_size_bytes is not None
+        else settings.max_audio_file_size_bytes
+    )
 
-    # Check disk space before download.
+    if max_size <= 0:
+        raise ValueError("Maximum audio file size must be greater than zero.")
+
+    output_dir = Path(output_dir).expanduser().resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Check available disk space after ensuring the directory exists.
     has_space, free_gb = check_disk_space(output_dir)
 
     if not has_space:
@@ -193,36 +234,74 @@ async def download_audio(
             f"minimum {settings.min_disk_space_gb} GB required"
         )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-
     output_template = str(output_dir / f"{video_id}.%(ext)s")
 
-    def progress_hook(data: dict[str, str | int | float | None | bool]) -> None:
+    def progress_hook(
+        data: dict[str, str | int | float | None | bool],
+    ) -> None:
         """Report download progress and enforce the estimated file-size limit."""
-        if not job_progress_callback:
-            return
-
         if data.get("status") == "downloading":
-            total = data.get("total_bytes") or data.get("total_bytes_estimate")
+            total = (
+                data.get("total_bytes")
+                or data.get("total_bytes_estimate")
+            )
             downloaded = data.get("downloaded_bytes", 0)
 
+            # Enforce the estimated size limit even without a progress callback.
             if (
-                total
-                and isinstance(total, int | float)
-                and isinstance(downloaded, int | float)
+                isinstance(total, int | float)
+                and not isinstance(total, bool)
+                and total > max_size
             ):
-                if total > max_size:
-                    raise RuntimeError(
-                        "Download would exceed maximum file size "
-                        f"({max_size / (1024**3):.1f} GB limit)"
-                    )
-
-                job_progress_callback(
-                    min(0.28, max(0.0, downloaded / total * 0.28))
+                raise RuntimeError(
+                    "Download would exceed maximum file size "
+                    f"({max_size / (1024**3):.1f} GB limit)"
                 )
 
-        elif data.get("status") == "finished":
+            if (
+                job_progress_callback
+                and isinstance(total, int | float)
+                and not isinstance(total, bool)
+                and total > 0
+                and isinstance(downloaded, int | float)
+                and not isinstance(downloaded, bool)
+            ):
+                progress = min(
+                    0.28,
+                    max(0.0, downloaded / total * 0.28),
+                )
+                job_progress_callback(progress)
+
+        elif (
+            data.get("status") == "finished"
+            and job_progress_callback is not None
+        ):
             job_progress_callback(0.30)
+
+    def _validate_downloaded_file(path: Path) -> Path:
+        """Validate the final downloaded file and enforce its size limit."""
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Downloaded audio file does not exist: {path}"
+            )
+
+        file_size = path.stat().st_size
+
+        if file_size <= 0:
+            path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Downloaded audio file is empty: {path.name}"
+            )
+
+        if file_size > max_size:
+            path.unlink(missing_ok=True)
+            raise RuntimeError(
+                "Downloaded file exceeds maximum size "
+                f"({file_size / (1024**3):.2f} GB > "
+                f"{max_size / (1024**3):.1f} GB)"
+            )
+
+        return path
 
     def _download() -> Path:
         options = {
@@ -244,54 +323,36 @@ async def download_audio(
             ],
         }
 
-        # Use the same configured cookie file for audio extraction.
+        # Use the same cookie configuration for audio extraction.
         options.update(_youtube_cookie_options())
 
         with yt_dlp.YoutubeDL(options) as ydl:
             ydl.download([url])
 
+        # Prefer the expected MP3 output from FFmpeg post-processing.
         expected = output_dir / f"{video_id}.mp3"
 
-        if expected.exists():
-            file_size = expected.stat().st_size
+        if expected.is_file():
+            return _validate_downloaded_file(expected)
 
-            if file_size > max_size:
-                expected.unlink(missing_ok=True)
-
-                raise RuntimeError(
-                    "Downloaded file exceeds maximum size "
-                    f"({file_size / (1024**3):.2f} GB > "
-                    f"{max_size / (1024**3):.1f} GB)"
-                )
-
-            return expected
-
-        # yt-dlp may choose another extension when FFmpeg post-processing
-        # is unavailable.
+        # If post-processing did not produce an MP3, yt-dlp may have
+        # left a usable audio file in its original format.
         candidates = [
             path
             for path in output_dir.glob(f"{video_id}.*")
             if path.is_file()
+            and path.suffix.lower() not in {".part", ".ytdl"}
         ]
 
-        if candidates:
-            largest = max(candidates, key=lambda path: path.stat().st_size)
-            file_size = largest.stat().st_size
+        if not candidates:
+            raise FileNotFoundError(
+                f"Audio download produced no usable file "
+                f"for YouTube ID {video_id}"
+            )
 
-            if file_size > max_size:
-                for candidate in candidates:
-                    candidate.unlink(missing_ok=True)
+        # Select the largest remaining output file.
+        largest = max(candidates, key=lambda path: path.stat().st_size)
 
-                raise RuntimeError(
-                    "Downloaded file exceeds maximum size "
-                    f"({file_size / (1024**3):.2f} GB > "
-                    f"{max_size / (1024**3):.1f} GB)"
-                )
-
-            return largest
-
-        raise FileNotFoundError(
-            f"Audio download produced no file for YouTube ID {video_id}"
-        )
+        return _validate_downloaded_file(largest)
 
     return await asyncio.to_thread(_download)
