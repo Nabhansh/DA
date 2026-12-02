@@ -1,6 +1,8 @@
 import logging
 
 import main
+import pytest
+from config import DEFAULT_CORS_ORIGINS, get_cors_origins
 from errors import (
     NotFoundException,
     http_exception_handler,
@@ -15,11 +17,70 @@ from middleware.rate_limit import RateLimitConfig
 from middleware.rate_limit import logger as limit_logger
 
 
+def test_cors_origins_default_to_local_development_origins(monkeypatch):
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    assert get_cors_origins() == list(DEFAULT_CORS_ORIGINS)
+
+
+def test_cors_origins_parse_explicit_comma_separated_origins(monkeypatch):
+    monkeypatch.setenv(
+        "CORS_ORIGINS",
+        " https://studio.example.com, https://preview.example.com ",
+    )
+
+    assert get_cors_origins() == [
+        "https://studio.example.com",
+        "https://preview.example.com",
+    ]
+
+
+def test_empty_cors_origins_keep_local_development_origins(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", " , ")
+
+    assert get_cors_origins() == list(DEFAULT_CORS_ORIGINS)
+
+
+def test_cors_origins_reject_wildcard_with_credentialed_cors(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://studio.example.com,*")
+
+    with pytest.raises(ValueError, match="explicit origins"):
+        get_cors_origins()
+
+
+def test_configured_cors_origin_is_allowed_for_preflight(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://studio.example.com")
+    app = FastAPI()
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_cors_origins(),
+        allow_credentials=True,
+        allow_methods=["GET"],
+        allow_headers=["*"],
+    )
+
+    response = TestClient(app).options(
+        "/resource",
+        headers={
+            "Origin": "https://studio.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://studio.example.com"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 def test_production_middleware_is_registered_and_applied():
     client = TestClient(main.app)
     response = client.get(
         "/api/videos/missing",
-        headers={"Origin": "http://127.0.0.1:5173", "X-Correlation-ID": "test-request-1"},
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "X-Correlation-ID": "test-request-1",
+            "X-VSS-Backend-Token": "test-backend-token",
+        },
     )
 
     assert response.status_code == 404
@@ -32,6 +93,43 @@ def test_production_middleware_is_registered_and_applied():
         LoggingMiddleware,
     ]
     assert main.app.user_middleware[2].cls.__name__ == "middleware_factory"
+    assert main.app.user_middleware[3].cls is main.BackendTokenMiddleware
+
+
+def test_backend_auth_fails_closed_and_allows_only_health_and_options(monkeypatch):
+    client = TestClient(main.app)
+    monkeypatch.delenv("VSS_BACKEND_TOKEN")
+
+    missing_configuration = client.get("/api/videos/")
+    health = client.get("/api/health")
+    preflight = client.options(
+        "/api/videos/",
+        headers={
+            "Origin": "http://127.0.0.1:5173",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert missing_configuration.status_code == 503
+    assert health.status_code == 200
+    assert preflight.status_code == 200
+
+    monkeypatch.setenv("VSS_BACKEND_TOKEN", "expected-token")
+    assert client.get("/api/videos/").status_code == 401
+    assert (
+        client.get(
+            "/api/videos/",
+            headers={"X-VSS-Backend-Token": "incorrect-token"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.get(
+            "/api/videos/",
+            headers={"X-VSS-Backend-Token": "expected-token"},
+        ).status_code
+        == 200
+    )
 
 
 def test_rate_limit_blocks_the_request_without_running_the_endpoint(monkeypatch):

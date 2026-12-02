@@ -5,6 +5,8 @@ import main
 from config import settings
 from fastapi.testclient import TestClient
 
+AUTH_HEADERS = {"X-VSS-Backend-Token": "test-backend-token"}
+
 
 def test_detailed_health_reports_available_dependencies_and_resources(monkeypatch, tmp_path):
     monkeypatch.setattr(database, "check_database_integrity", lambda: (True, []))
@@ -19,7 +21,7 @@ def test_detailed_health_reports_available_dependencies_and_resources(monkeypatc
     )
     monkeypatch.setattr(settings, "download_dir", str(tmp_path))
 
-    response = TestClient(main.app).get("/api/health/detailed")
+    response = TestClient(main.app).get("/api/health/detailed", headers=AUTH_HEADERS)
 
     assert response.status_code == 200
     data = response.json()
@@ -50,7 +52,7 @@ def test_detailed_health_degrades_for_integrity_missing_tools_and_low_disk(monke
         lambda: type("Memory", (), {"available": 2 * 1024**3, "percent": 80})(),
     )
 
-    data = TestClient(main.app).get("/api/health/detailed").json()
+    data = TestClient(main.app).get("/api/health/detailed", headers=AUTH_HEADERS).json()
 
     assert data["status"] == "degraded"
     assert data["checks"]["database"]["status"] == "unhealthy"
@@ -71,7 +73,7 @@ def test_detailed_health_survives_database_and_resource_probe_errors(monkeypatch
     monkeypatch.setattr("psutil.disk_usage", resource_failure)
     monkeypatch.setattr("psutil.virtual_memory", resource_failure)
 
-    data = TestClient(main.app).get("/api/health/detailed").json()
+    data = TestClient(main.app).get("/api/health/detailed", headers=AUTH_HEADERS).json()
 
     assert data["status"] == "degraded"
     assert data["checks"]["database"]["error"] == "db offline"
@@ -87,6 +89,6 @@ def test_health_endpoint_is_excluded_from_rate_limiting():
 
 
 def test_root_serves_built_frontend_or_api_status():
-    response = TestClient(main.app).get("/")
+    response = TestClient(main.app).get("/", headers=AUTH_HEADERS)
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")

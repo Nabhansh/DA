@@ -9,6 +9,7 @@ from main import app
 @pytest.fixture(autouse=True)
 def isolate_request_database(monkeypatch):
     """Keep the live middleware stack while isolating database and limiter state."""
+    monkeypatch.setenv("VSS_BACKEND_TOKEN", "test-backend-token")
     app.middleware_stack = None
 
     with database.engine.begin() as connection:

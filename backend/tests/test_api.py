@@ -14,7 +14,11 @@ from models import ProcessingJob, ProcessingStatus, TranscriptSegment, Video
 async def client():
     """Use async ASGI transport; synchronous TestClient hangs in this runtime."""
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as test_client:
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        headers={"X-VSS-Backend-Token": "test-backend-token"},
+    ) as test_client:
         yield test_client
 
 

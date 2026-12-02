@@ -13,6 +13,26 @@ DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR", str(DATA_DIR / "downloads"))).expa
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
+
+
+def get_cors_origins() -> list[str]:
+    """Return explicit browser origins, defaulting to the local Vite development server."""
+    configured_origins = os.getenv("CORS_ORIGINS")
+    if not configured_origins:
+        return list(DEFAULT_CORS_ORIGINS)
+
+    origins = [origin.strip() for origin in configured_origins.split(",") if origin.strip()]
+    if not origins:
+        return list(DEFAULT_CORS_ORIGINS)
+    if "*" in origins:
+        raise ValueError("CORS_ORIGINS must contain explicit origins, not '*'.")
+
+    return origins
+
 
 class Settings:
     app_name = "Video Search Studio"
